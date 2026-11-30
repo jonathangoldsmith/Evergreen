@@ -31,7 +31,8 @@ Decided: Evergreen takes the signals Athlytic shows (recovery, exertion, sleep, 
 - **Context:** `EvergreenComplications.swift`, `RangeProvider.swift`, `AppModel+Watch.swift`, `WatchStateStore.swift`.
 - **Depends on / blocked by:** Nothing.
 
-### 2. Readiness from HRV, resting heart rate and sleep
+### 2. Readiness from HRV, resting heart rate and sleep — built 2026-11-28 (#39)
+- **Built:** `Guardrail/BodySignal.swift`, a `body` flag kind in `GuardrailFlag`/`GuardrailRule` and the harness (`guardrail.py`, `events.py`, `coach.py`), HRV in `HealthReader`/`HealthHistory`, `BodySignalTests`, `ReadinessFlowTests`. It shortens today's long run with a sentence; no score. The harness must be deployed before an app build that sends `body` flags.
 - **What:** Read `heartRateVariabilitySDNN`. Compare 7-day rolling HRV, resting heart rate and last night's sleep against the person's own 30–60 day baseline, combined with the morning "How do your legs feel?" answer. The output is a plan change plus a sentence: "Your resting heart rate is 6 above your usual and you slept 5h40, so I made today's run easy."
 - **Why:** Athlytic's core feature, turned into an action. Self-report stays the main signal: Saw et al. (BJSM 2016) found subjective measures tracked training response better than objective ones.
 - **Pros:** Resting heart rate and sleep are already read (`HealthReader.swift`); only HRV and the baseline math are new.
@@ -39,7 +40,8 @@ Decided: Evergreen takes the signals Athlytic shows (recovery, exertion, sleep, 
 - **Context:** `HealthReader.swift`, `HealthHistory.swift`, `TrainingInsights.swift`, `MorningCheck.swift`, the planner's readiness input (`PlannerClient.swift`). Synthetic HRV needs adding to `MockData/` personas.
 - **Depends on / blocked by:** Nothing.
 
-### 3. Today's range (exertion as a target)
+### 3. Today's range (exertion as a target) — built 2026-11-28 (#40, #43)
+- **Built:** `Guardrail/TodayRange.swift`, `Model/AppModel+Range.swift`, `Views/Today/TodayRangeLine.swift`, a `load` flag kind, `TodayRangeTests`. Load is Apple-style (effort × minutes, 7 vs 28 days). #43 counts only the history that exists and judges a day by load, not minutes, so an easy long run stays in range.
 - **What:** Turn the 7-day vs 28-day load ratio into a target for today: "Today: 30–40 min, easy effort." Readiness (2) narrows or widens it.
 - **Why:** Athlytic's Target Exertion, in the training-range language the app already uses.
 - **Pros:** The load math exists (`TrainingInsights`, guardrail rules); this is mostly copy and one Today line.
@@ -47,7 +49,8 @@ Decided: Evergreen takes the signals Athlytic shows (recovery, exertion, sleep, 
 - **Context:** `TrainingInsights.swift`, `Guardrail/`, `TodayPlanSection.swift`.
 - **Depends on / blocked by:** Better with 2, works without it.
 
-### 4. Sleep the agent defends
+### 4. Sleep the agent defends — built 2026-11-30 (#41)
+- **Built:** `Guardrail/Bedtime.swift`, `Model/AppModel+Bedtime.swift`, a `.bedtime` `GuardrailNote` (the first dropped when a night has two), the Today line from 6 PM, `BedtimeTests`. For long or hard runs on a training calendar, or 60+ minute runs in Evergreen's own plan; at most one a night and two a week. The "after a short night" half is readiness (2). The banner is untested on screen: the simulator never granted notification permission.
 - **What:** The evening before a long-run or hard-workout morning, a bedtime nudge ("Lights out by 10:30 for tomorrow's long run"). After a short night, readiness (2) moves or eases the hard workout.
 - **Why:** Athlytic's Target Bedtime, applied as "make sure it happens". No separate sleep score.
 - **Pros:** Uses the existing notification scheduling and sleep reads.
@@ -55,7 +58,8 @@ Decided: Evergreen takes the signals Athlytic shows (recovery, exertion, sleep, 
 - **Context:** `Notifications/NotificationScheduling.swift`, `NotificationCopy.swift`, `HealthReader.swift`.
 - **Depends on / blocked by:** 2 for the "after a short night" half.
 
-### 5. Trends as sentences
+### 5. Trends as sentences — built 2026-11-30 (#42)
+- **Built:** `Model/Trends.swift`, `Model/AppModel+Trends.swift`, `Views/Today/TrendsView.swift` (a sheet opened from "Trends" next to "Your data" on Today), `TrendsTests`. The month comparison needs history reaching 49 days back.
 - **What:** A weekly and monthly summary in plain sentences: "This month: 14 of 16 workouts, load steady, resting heart rate down 3 bpm." No chart.
 - **Why:** Athlytic's Trends tab, within DESIGN.md.
 - **Pros:** Facts already exist in the memory layer (`memory-phone.js`).
