@@ -1,5 +1,5 @@
 """Runs the harness on this Mac with an in-memory SQLite store, for trying the app's
-guardrail events, buddy and coach links in the simulator before SingleStore is set up.
+guardrail events, buddy and coach links in the simulator without a Postgres database.
 Never deployed (scripts/ is in .vercelignore); everything is lost when it stops.
 
     cd harness && uv run python scripts/local_sqlite.py [--seed]
@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 import os  # noqa: E402
 
-os.environ["SINGLESTORE_URL"] = "sqlite:local"          # the store is on; _conn below is SQLite
+os.environ["DATABASE_URL"] = "sqlite:local"          # the store is on; _conn below is SQLite
 
 import uvicorn  # noqa: E402
 

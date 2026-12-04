@@ -1,5 +1,6 @@
 """The store's SQL run against in-memory SQLite, for tests of tables with real queries
-(buddy pairs and notes). Translates the few MySQL/SingleStore spellings the store uses."""
+(buddy pairs and notes). Translates the few Postgres spellings the store uses; the upserts
+(INSERT ... ON CONFLICT) are already the same in both."""
 import re
 import sqlite3
 from datetime import datetime
@@ -9,9 +10,8 @@ from harness import store
 
 def translate(sql: str) -> str:
     sql = " ".join(sql.split())
-    sql = sql.replace("%s", "?").replace("INSERT IGNORE", "INSERT OR IGNORE")
-    sql = re.sub(r", (SHARD|SORT) KEY \([^)]*\)", "", sql)
-    sql = re.sub(r"DATETIME\(6\)|DATETIME|JSON", "TEXT", sql)
+    sql = sql.replace("%s", "?")
+    sql = re.sub(r"TIMESTAMP\(6\)|TIMESTAMP|JSONB", "TEXT", sql)
     return sql
 
 
@@ -53,7 +53,7 @@ class Conn:
     def __init__(self):
         self.fail = False
         self.db = sqlite3.connect(":memory:", check_same_thread=False)
-        for stmt in store.DDL:
+        for stmt in store.DDL + store.INDEXES:
             self.db.execute(translate(stmt))
 
     def cursor(self):

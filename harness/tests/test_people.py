@@ -119,7 +119,7 @@ def test_delete_still_erases_the_original_three_tables(monkeypatch):
     everyone else, and counted under the keys Your data already shows."""
     from tests.sqlite_store import Conn
     conn = Conn()
-    monkeypatch.setenv("SINGLESTORE_URL", "user:pw@fake:3306/db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://fake")
     monkeypatch.setattr(store, "_conn", lambda: conn)
     for who in (USER, OTHER):
         store.save_history(who, {"workouts": [], "days": []})
@@ -138,7 +138,7 @@ def test_delete_still_erases_the_original_three_tables(monkeypatch):
 
 
 def test_without_a_store_delete_still_clears_the_memory_copies(monkeypatch):
-    monkeypatch.delenv("SINGLESTORE_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     store.save_history(USER, {"workouts": []})
     store.save_verification(USER, {"relay_token": "t", "relay_secret": "s", "status": "passed"})
     assert store.delete_user(USER) == {"history": 1, "recommendations": 0, "verifications": 1}
@@ -175,7 +175,7 @@ def test_delete_erases_this_persons_rows_in_every_table_and_keeps_others(monkeyp
     answer counts it. Covers each user column, so a pair goes whichever side is deleted."""
     from tests.sqlite_store import Conn
     conn = Conn()
-    monkeypatch.setenv("SINGLESTORE_URL", "user:pw@fake:3306/db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://fake")
     monkeypatch.setattr(store, "_conn", lambda: conn)
     others = {c: THIRD for t, c in store.user_tables() if t == table and c != column}
     _fill(conn, table, {**others, column: USER})
@@ -193,7 +193,7 @@ def test_deleting_one_side_of_a_pair_leaves_the_other_persons_own_rows(monkeypat
     inviter's own history, events, device and push token stay."""
     from tests.sqlite_store import Conn
     conn = Conn()
-    monkeypatch.setenv("SINGLESTORE_URL", "user:pw@fake:3306/db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://fake")
     monkeypatch.setattr(store, "_conn", lambda: conn)
     _fill(conn, "buddy_pairs", {"inviter_id": OTHER, "friend_id": USER, "status": "paired"})
     _fill(conn, "buddy_notes", {"inviter_id": OTHER, "friend_id": USER})

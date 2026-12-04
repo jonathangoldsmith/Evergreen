@@ -13,7 +13,7 @@ client = TestClient(app)
 @pytest.fixture
 def db(monkeypatch):
     conn = Conn()
-    monkeypatch.setenv("SINGLESTORE_URL", "user:pw@fake:3306/db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://fake")
     monkeypatch.setattr(store, "_conn", lambda: conn)
     return conn
 
@@ -136,7 +136,7 @@ def test_deleting_the_runner_ends_every_link(db):
 
 
 def test_without_a_store_sharing_fails_closed_and_links_read_inactive(monkeypatch):
-    monkeypatch.delenv("SINGLESTORE_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     assert client.post(f"/users/{RUNNER}/coach-shares", json={"displayName": "Sam"}).status_code == 503
     assert coach.INACTIVE in page("anything").text
 

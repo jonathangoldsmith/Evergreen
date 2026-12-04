@@ -62,7 +62,7 @@ def health(response: Response) -> dict:
     if not ok:
         response.status_code = 503
     return {"ok": ok, "sie": bool(config.SIE_API_KEY), "senso": bool(config.SENSO_API_KEY),
-            "nimble": bool(__import__("os").environ.get("NIMBLE_API_KEY")), "singlestore": store.enabled(),
+            "nimble": bool(__import__("os").environ.get("NIMBLE_API_KEY")), "database": store.enabled(),
             "secret": bool(config.HARNESS_SECRET),
             "persona": bool(__import__("os").environ.get("PERSONA_API_KEY")), "version": app.version}
 
@@ -90,7 +90,7 @@ def user_delete(user: str) -> dict:
     try:
         return {"deleted": store.delete_user(_user(user))}
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"singlestore: {type(exc).__name__}")
+        raise HTTPException(status_code=502, detail=f"database: {type(exc).__name__}")
 
 
 @app.post("/users/{user}/events", dependencies=[Depends(require_device)])
@@ -105,7 +105,7 @@ def user_events(user: str, req: events.EventsRequest) -> dict:
     except store.StoreUnavailable:
         raise HTTPException(status_code=503, detail="no persistent store")
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"singlestore: {type(exc).__name__}")
+        raise HTTPException(status_code=502, detail=f"database: {type(exc).__name__}")
     # A paired inviter's finished workouts become buddy notes; earlier notes that failed are retried (D6).
     try:
         notes = buddy.on_workouts(user, [d for d in docs if d["type"] == "workout_completed"])
@@ -183,35 +183,35 @@ def workouts_recommend(req: workouts.WorkoutsRequest, authorization: str = Heade
 
 @app.post("/shoes/prefetch", dependencies=[Depends(require_secret)])
 def shoes_prefetch(persona: str = "jordan") -> dict:
-    """Research shoes on the web now (Nimble + SIE, ~30 s) and store them in SingleStore.
-    Vercel can't write files, so without SINGLESTORE_URL this only reports what it found;
+    """Research shoes on the web now (Nimble + SIE, ~30 s) and store them in the database.
+    Vercel can't write files, so without DATABASE_URL this only reports what it found;
     the deployed snapshot (scripts/prefetch_web.py, committed) stays the source."""
     from harness.web import research
     snap = research.research(persona)
     return {"persona": persona, "pages": len(snap["pages"]), "candidates": len(snap["candidates"]),
-            "fetchedAt": snap["fetchedAt"], "singlestore": store.save_candidates(snap)}
+            "fetchedAt": snap["fetchedAt"], "database": store.save_candidates(snap)}
 
 
 @app.get("/audit/recent", dependencies=[Depends(require_secret)])
 def audit_recent(persona: str | None = None, limit: int = 20) -> dict:
-    """The latest recommendations from SingleStore: what the agent decided, from what, and why."""
+    """The latest recommendations from the database: what the agent decided, from what, and why."""
     if not store.enabled():
-        raise HTTPException(status_code=503, detail="audit log off (no SINGLESTORE_URL)")
+        raise HTTPException(status_code=503, detail="audit log off (no DATABASE_URL)")
     try:
         return {"recommendations": store.recent_recommendations(persona, limit)}
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"singlestore: {type(exc).__name__}")
+        raise HTTPException(status_code=502, detail=f"database: {type(exc).__name__}")
 
 
 @app.get("/audit/{rid}", dependencies=[Depends(require_secret)])
 def audit_get(rid: str) -> dict:
     """One full audit record by the auditId a recommendation returned."""
     if not store.enabled():
-        raise HTTPException(status_code=503, detail="audit log off (no SINGLESTORE_URL)")
+        raise HTTPException(status_code=503, detail="audit log off (no DATABASE_URL)")
     try:
         rec = store.get_recommendation(rid)
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"singlestore: {type(exc).__name__}")
+        raise HTTPException(status_code=502, detail=f"database: {type(exc).__name__}")
     if not rec:
         raise HTTPException(status_code=404, detail="no such recommendation")
     return rec

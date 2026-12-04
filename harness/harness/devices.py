@@ -2,7 +2,7 @@
 token; every `/users/{user}/...` route checks the token belongs to that user. The shared
 secret only guards registration, which can create a new user but read none: a user who
 already has a device can't register another. Only the token's hash is stored, in `devices`
-(SingleStore), or in memory when the store is off (lost on a cold start, when the phone
+(Postgres), or in memory when the store is off (lost on a cold start, when the phone
 registers again). DELETE removes the device with the rest of the user's data.
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 from harness import store
 
-_memory: dict[str, str] = {}          # user -> token hash, without SingleStore
+_memory: dict[str, str] = {}          # user -> token hash, without the store
 
 
 class AlreadyRegistered(Exception):
@@ -55,5 +55,5 @@ def verify(user: str, token: str) -> bool:
 
 
 def forget(user: str) -> None:
-    """The memory copy; SingleStore's row goes with delete_user's DDL walk."""
+    """The memory copy; the stored row goes with delete_user's DDL walk."""
     _memory.pop(user, None)

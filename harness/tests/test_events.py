@@ -29,9 +29,9 @@ class FakeCursor:
         s = " ".join(sql.split())
         if self.db.get("fail"):
             raise RuntimeError("write failed")
-        if s.startswith(("INSERT IGNORE INTO guardrail_events", "REPLACE INTO guardrail_events")):
+        if s.startswith("INSERT INTO guardrail_events"):
             key = (args[0], args[1])
-            if s.startswith("INSERT IGNORE") and key in self.db["events"]:
+            if s.endswith("DO NOTHING") and key in self.db["events"]:
                 return
             self.db["events"][key] = args
         elif s.startswith("SELECT COUNT(*) FROM guardrail_events"):
@@ -67,7 +67,7 @@ class FakeConn:
 @pytest.fixture
 def db(monkeypatch):
     conn = FakeConn()
-    monkeypatch.setenv("SINGLESTORE_URL", "user:pw@fake:3306/db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://fake")
     monkeypatch.setattr(store, "_conn", lambda: conn)
     return conn.db
 
@@ -115,7 +115,7 @@ def test_a_range_week_updates_in_place(db):
 
 
 def test_without_a_store_it_fails_closed(monkeypatch):
-    monkeypatch.delenv("SINGLESTORE_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     assert post([pain()]).status_code == 503
 
 

@@ -85,6 +85,6 @@ Presentation is the whole three minutes.
 - **Surya, check the SingleStore line.** In testing on 2026-11-20, `/warm` loaded 0 SingleStore candidates and responses had no `auditId`.
 - **Surya's Persona and “$20 rule” lines** are kept as recorded. The app has no age check yet, and Why this pair shows Jordan's rule as “Always check with me before buying anything.”
 - **Warm the harness** a few minutes before any live demo:
-  `curl -X POST https://trackerplusplus-harness.vercel.app/warm -H "X-Harness-Secret: $SECRET"`
+  `curl -X POST https://api.evergreenwellness.app/warm -H "X-Harness-Secret: $SECRET"`
 
 Files: `evergreen-demo-3min.mp4` (1920×1080, 30 fps, 3:00, 6.9 MB, voice track, burned-in captions plus a soft caption track; small enough for GitHub's 10 MB README video limit) and `evergreen-demo-3min.srt`.

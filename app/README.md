@@ -102,11 +102,11 @@ Banners show even with the app open. Tapping one opens Today and ticks.
 
 ## Jordan's shoes from the harness
 
-Surya's harness (`harness/`, live at `https://trackerplusplus-harness.vercel.app`, see [harness/INTEGRATION.md](../harness/INTEGRATION.md)) picks Jordan's next pair from real review sites, ranks it on Superlinked SIE, cites Senso and logs every decision in SingleStore. `Agent/RecommendClient.swift` asks its `POST /shoes/recommend` when the stand-in's shoe rule fires (375 miles, race within 14 days), and the answer is the card's `Purchase`. Swift keeps the trigger, the `shoes-<boughtOn>` id, Order it / Not now / Cancel order, the break-in runs and the calendar.
+Surya's harness (`harness/`, live at `https://api.evergreenwellness.app`, see [harness/INTEGRATION.md](../harness/INTEGRATION.md)) picks Jordan's next pair from real review sites, ranks it on Superlinked SIE, cites Senso and logs every decision in its Postgres database. `Agent/RecommendClient.swift` asks its `POST /shoes/recommend` when the stand-in's shoe rule fires (375 miles, race within 14 days), and the answer is the card's `Purchase`. Swift keeps the trigger, the `shoes-<boughtOn>` id, Order it / Not now / Cancel order, the break-in runs and the calendar.
 
 - **Turn it on:** put the shared secret (Surya has it) in `app/Secrets.xcconfig` as `HARNESS_SECRET = …`, or in iOS Settings → Evergreen → Harness secret. The URL defaults to the deployed harness; Shoes URL overrides it (for example `http://localhost:8000`).
 - **Fallback:** no secret, no answer within 6 seconds, any error, or the harness reading the pair as fresh → the stand-in's own pick (Pacer 9) with cached passages.
-- **Before the demo:** `curl -X POST https://trackerplusplus-harness.vercel.app/warm -H "X-Harness-Secret: $SECRET"` so the first pick doesn't wait for a cold model.
+- **Before the demo:** `curl -X POST https://api.evergreenwellness.app/warm -H "X-Harness-Secret: $SECRET"` so the first pick doesn't wait for a cold model.
 - Why this pair shows the first 5 options and a "Show N more" button for the rest.
 
 **Next 7 days from the planner:** with the same secret, a row under Today's plan opens the harness's `POST /workouts/recommend` (`Agent/PlannerClient.swift`, `Views/Today/WeekPlanView.swift`). It sends the demo clock, the shoe wear and race from the shoe beat, the new pair's arrival once one is ordered, and the busy times, and shows the 7 days with each reason and source, plus optional suggestions marked "not booked". It's a read-only preview: nothing is added to the plan or the calendar. The harness plans from the memory agent's bundled copy, since the app doesn't send its own memory yet.

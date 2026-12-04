@@ -58,7 +58,7 @@ No real money moves: every checkout is a clearly labeled demo store. All health 
 │  code: hard rules (fit, load cap, readiness, taper, mandate)     │
 │  Superlinked SIE: rerank + small open models choose and explain  │
 │  Senso: cited knowledge · Nimble: web research (prefetched)      │
-│  SingleStore: shoe candidates + audit log                        │
+│  Postgres (Neon): shoe candidates, audit log, people's data      │
 │  Persona Relay: 18+ age check before any purchase                │
 └──────────────────────────────────────────────────────────────────┘
         memory-agent (JS): daily facts from health data → planner
@@ -71,7 +71,7 @@ The phone keeps the memory and does every write (calendar, notifications, the pr
 | Path | What's there |
 |---|---|
 | [`app/`](app/) | The iOS app: SwiftUI + SwiftData, iOS 18+, Swift 6. Agent stand-in, calendar sync, slot defense, the shopping beat, notifications, the pine buddy. [README](app/README.md) |
-| [`harness/`](harness/) | The recommendation backend: shoe and workout recommenders, web research, Senso evidence, SingleStore audit log. [README](harness/README.md) · [app integration](harness/INTEGRATION.md) |
+| [`harness/`](harness/) | The recommendation backend: shoe and workout recommenders, web research, Senso evidence, Postgres audit log. [README](harness/README.md) · [app integration](harness/INTEGRATION.md) |
 | [`memory-agent/`](memory-agent/) | The memory layer: facts from health snapshots and feedback, Amplitude events. Runs in iOS JavaScriptCore; Node for tests. [README](memory-agent/README.md) |
 | [`MockData/`](MockData/) | Synthetic Apple Health exports for three personas: Sam (inactive), Alex (moderate), Jordan (half-marathon training). The app demos Jordan. |
 | [`docs/designs/`](docs/designs/) | Design docs: the [main plan](docs/designs/evergreen-hackathon.md), the [shopping beat](docs/designs/evergreen-shopping-beat.md), the [recommendation harness](docs/designs/evergreen-recommendation-harness.md). |
@@ -108,11 +108,11 @@ PYTHONPATH=. uv run uvicorn api.index:app --port 8000
 | `SUPERLINKED_API_KEY` | Ranking, choosing and explaining (SIE Serverless) |
 | `SENSO_API_KEY` | Live citations (falls back to cached passages) |
 | `NIMBLE_API_KEY` | Web research, only for the prefetch scripts |
-| `SINGLESTORE_URL` | Candidate store and audit log (optional) |
+| `DATABASE_URL` | Postgres (Neon, set by the Vercel integration): people's data, candidate store and audit log |
 | `HARNESS_SECRET` | Protects the paid routes (`X-Harness-Secret` header) |
 | `PERSONA_API_KEY` | The 18+ age check before purchases (Persona Relay; a key with `privacy_pass.write` is enough, a `persona_sandbox_` key always passes). `PURCHASE_REQUIRES_AGE_CHECK=0` turns the gate off (optional) |
 
-Deployed at `https://trackerplusplus-harness.vercel.app`. Deploy with `npx vercel deploy --prod --yes` from `harness/`.
+Deployed at `https://api.evergreenwellness.app`. Deploy with `npx vercel deploy --prod --yes` from `harness/`.
 
 ### Memory agent
 
@@ -129,18 +129,18 @@ npm install && npm test
 | Route | Secret | What it returns |
 |---|---|---|
 | `GET /health` | | Which services are configured |
-| `POST /warm` | ✓ | Loads the SIE models and SingleStore candidates. Run before a demo. |
+| `POST /warm` | ✓ | Loads the SIE models and stored candidates. Run before a demo. |
 | `POST /shoes/recommend` | ✓ | Shoe condition + a `Purchase`: the pick, every option with why it lost, citations, photos, the age-check state (`identity`), `auditId` |
 | `POST /workouts/recommend` | ✓ | The next 7 days as calendar-ready actions, with reasons, citations, optional suggestions, `auditId` |
 | `POST /evidence` | | Cited passages for a purchase (Senso) |
-| `POST /shoes/prefetch` | ✓ | Re-runs the web research into SingleStore |
+| `POST /shoes/prefetch` | ✓ | Re-runs the web research into the database |
 | `GET /audit/recent`, `GET /audit/{id}` | ✓ | The audit trail |
 | `POST /verify/start` | ✓ | Starts a Persona age check: a `sessionToken` for the app to open Persona's flow (the relay secret stays on the server) |
 | `POST /verify/check` | ✓ | After the flow: redeems the Privacy Pass token and stores the yes/no claim |
 | `GET /verify/status` | ✓ | Whether the person is verified, and how |
 
 ```sh
-curl -s https://trackerplusplus-harness.vercel.app/shoes/recommend \
+curl -s https://api.evergreenwellness.app/shoes/recommend \
   -H 'content-type: application/json' -H "X-Harness-Secret: $SECRET" \
   -d '{"persona":"jordan","now":"2026-11-20T09:00:00-08:00",
        "shoes":{"boughtOn":"2026-10-22","startMiles":267},"raceDate":"2026-11-29","mandate":[]}'
@@ -154,7 +154,7 @@ Full request and response shapes are in [harness/README.md](harness/README.md); 
 |---|---|
 | **[Superlinked](https://superlinked.com)** | SIE Serverless: `Qwen3-Reranker-4B` ranks shoe shortlists; `Qwen3.8-27B-FP8` extracts shoes and workout ideas from the web, picks a shoe and writes every reason |
 | **[Senso](https://senso.ai)** | Knowledge base and context search: the citations on the Why screen |
-| **[SingleStore](https://singlestore.com)** | Web shoe candidates and a permanent audit record of every recommendation |
+| **[Neon](https://neon.com)** | Postgres: web shoe candidates, a permanent audit record of every recommendation, and each person's kept data |
 | **[Amplitude](https://amplitude.com)** | Recommendation and workout events from the memory agent |
 | **[Persona](https://withpersona.com)** | Relay: an 18+ age check over Privacy Pass that unlocks purchases; only the yes/no claim is stored |
 | [Nimble](https://nimbleway.com) | Web search of expert reviews and training guidance |

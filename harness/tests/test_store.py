@@ -1,4 +1,4 @@
-"""SingleStore layer against an in-memory fake connection (no database needed)."""
+"""The database layer against an in-memory fake connection (no database needed)."""
 import json
 from datetime import datetime
 
@@ -60,7 +60,7 @@ class FakeConn:
 @pytest.fixture
 def fake_db(monkeypatch):
     conn = FakeConn()
-    monkeypatch.setenv("SINGLESTORE_URL", "user:pw@fake:3306/db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://fake")
     monkeypatch.setattr(store, "_conn", lambda: conn)
     store._cache.clear()
     return conn
@@ -71,8 +71,8 @@ SNAP = {"persona": "jordan", "fetchedAt": "2026-11-20T18:00:00+00:00",
 
 
 def test_off_without_url(monkeypatch):
-    monkeypatch.delenv("SINGLESTORE_URL", raising=False)
-    monkeypatch.delenv("SINGLESTORE_DB_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
     assert not store.enabled()
     assert store.load_candidates("jordan") is None and store.log_recommendation("jordan", "sie", "x", 1, {}) is None
     assert store.save_candidates(SNAP).startswith("off")
@@ -95,7 +95,7 @@ def test_audit_write_and_read(fake_db):
 
 
 def test_audit_failure_never_raises(monkeypatch):
-    monkeypatch.setenv("SINGLESTORE_URL", "user:pw@fake:3306/db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://fake")
     def boom():
         raise ConnectionError("down")
     monkeypatch.setattr(store, "_conn", boom)
@@ -125,24 +125,9 @@ def test_recommend_logs_and_returns_audit_id(fake_db, monkeypatch):
 
 def test_audit_routes_off_without_url(monkeypatch):
     from api.index import app
-    monkeypatch.delenv("SINGLESTORE_URL", raising=False)
-    monkeypatch.delenv("SINGLESTORE_DB_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
     assert TestClient(app).get("/audit/recent").status_code == 503
-
-
-def test_connect_args_handles_special_password_characters():
-    a = store.connect_args("singlestoredb://admin:p@ss:w,rd/#1?x@svc-abc.aws.singlestore.com:3306/evergreen?ssl=true")
-    assert a == {"host": "svc-abc.aws.singlestore.com", "port": 3306, "user": "admin", "password": "p@ss:w,rd/#1?x",
-                 "database": "evergreen"}
-    assert store.connect_args("u:p@h")["port"] == 3306
-
-
-def test_connect_args_from_portal_mysql_command():
-    a = store.connect_args("mysql -u admin -h svc-1-dml.aws-oregon-3.svc.singlestore.com -P 3306 "
-                           "--default-auth=mysql_native_password --password='a|{:_b,?c$d@e@f'")
-    assert a == {"user": "admin", "host": "svc-1-dml.aws-oregon-3.svc.singlestore.com", "port": 3306,
-                 "password": "a|{:_b,?c$d@e@f"}
-    assert store.connect_args("mysql -u u -h h -P 3333 --password=x evergreen")["database"] == "evergreen"
 
 
 def test_request_path_uses_memory_only(fake_db):
@@ -153,7 +138,7 @@ def test_request_path_uses_memory_only(fake_db):
     pool, src = shoes.candidates("jordan")          # cold: snapshot/catalog, refresh kicked off in background
     assert src in ("web-snapshot", "catalog")
     store.load_candidates("jordan")                  # what the background refresh does
-    assert shoes.candidates("jordan")[1] == "web-singlestore"
+    assert shoes.candidates("jordan")[1] == "web-db"
 
 
 # --- the deploy check (range plan task T1) ---
@@ -162,13 +147,13 @@ def test_production_without_the_store_fails_its_health_check(monkeypatch):
     from fastapi.testclient import TestClient
     from api.index import app
     client = TestClient(app)
-    monkeypatch.delenv("SINGLESTORE_URL", raising=False)
-    monkeypatch.delenv("SINGLESTORE_DB_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
     monkeypatch.setenv("VERCEL_ENV", "production")
     r = client.get("/health")
-    assert r.status_code == 503 and r.json()["ok"] is False and r.json()["singlestore"] is False
-    monkeypatch.setenv("SINGLESTORE_URL", "user:pw@fake:3306/db")
+    assert r.status_code == 503 and r.json()["ok"] is False and r.json()["database"] is False
+    monkeypatch.setenv("DATABASE_URL", "postgresql://fake")
     assert client.get("/health").status_code == 200
     monkeypatch.setenv("VERCEL_ENV", "preview")
-    monkeypatch.delenv("SINGLESTORE_URL")
+    monkeypatch.delenv("DATABASE_URL")
     assert client.get("/health").json()["ok"] is True          # previews and local runs may go without
