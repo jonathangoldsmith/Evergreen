@@ -1,12 +1,12 @@
 """The deploy check (range plan task T1): fails unless the deployed harness has its
 persistent store and a coach share survives a round trip through it.
 
-    cd harness && uv run python scripts/smoke.py [https://trackerplusplus-harness.vercel.app]
+    cd harness && uv run python scripts/smoke.py [https://api.evergreenwellness.app]
 
 With a throwaway anonymous id it registers a device, creates a coach share, opens it the way
 a coach does (`POST /coach/view`, the token never in a URL), lists it, revokes it, sees the
 link go inactive, then erases the id with DELETE. Coach shares have no in-memory fallback,
-so reading one back means it's in SingleStore and a cold start keeps it. Needs
+so reading one back means it's in the database and a cold start keeps it. Needs
 HARNESS_SECRET (the environment, harness/.env, or else app/Secrets.xcconfig, the one the app is
 built with); prints neither it nor any token. Exits 1 on any failure.
 """
@@ -34,7 +34,7 @@ def _secret() -> str:
 
 
 SECRET = _secret()
-BASE = (sys.argv[1] if len(sys.argv) > 1 else "https://trackerplusplus-harness.vercel.app").rstrip("/")
+BASE = (sys.argv[1] if len(sys.argv) > 1 else "https://api.evergreenwellness.app").rstrip("/")
 NAME = "Smoke check"
 
 
@@ -60,7 +60,7 @@ def check(ok: bool, what: str) -> None:
 def main() -> None:
     status, text = call("GET", "/health")
     health = json.loads(text) if text.startswith("{") else {}
-    check(status == 200 and health.get("singlestore") is True, "the store is on (/health)")
+    check(status == 200 and health.get("database") is True, "the store is on (/health)")
 
     user = "usr_" + secrets.token_hex(8)
     status, text = call("POST", "/devices", {"user": user})

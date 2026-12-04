@@ -5,7 +5,7 @@ once). When the inviter finishes a workout, the phone logs `workout_completed`, 
 friend gets one note: "Alex did a 15-minute walk." Never misses, never "comeback".
 Each note is stored pending or sent; one that fails is retried on the pair's next events
 call and dropped after 24 hours. At most 3 notes per pair per day. Everything here needs
-the persistent store (SingleStore) and fails closed without it.
+the persistent store (Postgres) and fails closed without it.
 
 Responses never carry another user's anonymous id (T5).
 """
@@ -168,7 +168,7 @@ def unpair(user: str) -> dict:
 def save_token(user: str, token: str, environment: str) -> None:
     _need_store()
     with store._conn().cursor() as cur:
-        cur.execute("REPLACE INTO push_tokens (user_id, token, environment, updated_at) VALUES (%s, %s, %s, %s)",
+        cur.execute(store.upsert("push_tokens", ("user_id", "token", "environment", "updated_at"), ("user_id",)),
                     (user, token, environment, _now()))
 
 
@@ -204,9 +204,9 @@ def on_workouts(user: str, completed: list[dict], send=None) -> dict:
                 break
             doc = {"text": note_text(name, event["activityType"], int(event["minutes"])),
                    "activityType": event["activityType"], "minutes": int(event["minutes"]), "at": str(event["at"])}
-            cur.execute("INSERT IGNORE INTO buddy_notes (pair_id, note_id, inviter_id, friend_id, status, attempts, "
-                        "created_at, doc) VALUES (%s, %s, %s, %s, 'pending', 0, %s, %s)",
-                        (pair_id, event["id"], inviter, friend, now, json.dumps(doc)))
+            cur.execute(store.upsert("buddy_notes", ("pair_id", "note_id", "inviter_id", "friend_id", "status", "attempts",
+                                                     "created_at", "doc"), ("pair_id", "note_id"), replace=False),
+                        (pair_id, event["id"], inviter, friend, "pending", 0, now, json.dumps(doc)))
             queued += cur.rowcount or 0
             today += cur.rowcount or 0
     return {"queued": queued, "sent": deliver(pair_id, send=send)}

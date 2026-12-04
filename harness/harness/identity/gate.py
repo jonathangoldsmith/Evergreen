@@ -1,7 +1,7 @@
 """Purchase gate: purchases unlock once the person passes a Persona age check (18+).
 
 On when PERSONA_API_KEY is set (PURCHASE_REQUIRES_AGE_CHECK=0 turns it off). Verification state lives in
-SingleStore (memory fallback), keyed by persona. Only the claim result is kept: no name, birthdate or ID."""
+the database (memory fallback), keyed by persona. Only the claim result is kept: no name, birthdate or ID."""
 from __future__ import annotations
 
 import os

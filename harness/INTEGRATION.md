@@ -2,7 +2,7 @@
 
 The harness picks Jordan's shoes from real web research and returns the app's own `Purchase` shape. The app stays the agent's hands: Swift keeps approval (Order it / Not now / Cancel order), action ids, folding, break-in runs and the calendar. About 30 minutes of Swift.
 
-**Base URL:** `https://trackerplusplus-harness.vercel.app`
+**Base URL:** `https://api.evergreenwellness.app`
 **Shared secret:** Surya sends it to you privately. Never commit it.
 
 ## 1. Settings (Settings.bundle/Root.plist)
@@ -11,7 +11,7 @@ Add two text fields next to `evidence_url`:
 
 | Key | Value |
 |---|---|
-| `recommend_url` | `https://trackerplusplus-harness.vercel.app` |
+| `recommend_url` | `https://api.evergreenwellness.app` |
 | `harness_secret` | the secret from Surya |
 
 Leave `harness_url` empty: it swaps the *whole* agent. Set `evidence_url` to the same base URL to get live Senso passages in the day-pass beat too (`/evidence` needs no secret).
@@ -116,8 +116,8 @@ The trigger stays Swift's (`shoeMiles ≥ 375` and race within 14 days). If the 
 ## 5. Check it
 
 ```sh
-curl -s https://trackerplusplus-harness.vercel.app/health      # all true
-curl -s -X POST https://trackerplusplus-harness.vercel.app/warm -H "X-Harness-Secret: $SECRET"
+curl -s https://api.evergreenwellness.app/health      # all true
+curl -s -X POST https://api.evergreenwellness.app/warm -H "X-Harness-Secret: $SECRET"
 ```
 
 In the Simulator: Demo → "Jordan: shoes near 400 mi". The card should show the harness's shoe, and Why this pair should show live citations including a review site. Turn Wi-Fi off and repeat: Swift's own Pacer 9 should appear, so the fallback works.

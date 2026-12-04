@@ -31,7 +31,7 @@ actor DeviceAuth {
         return token
     }
 
-    /// After a 401: the harness lost the device (a cold start without SingleStore, or a DELETE).
+    /// After a 401: the harness lost the device (a cold start without the database, or a DELETE).
     func forget() {
         item.delete()
     }

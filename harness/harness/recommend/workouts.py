@@ -3,7 +3,7 @@
   health data (load, sleep, resting HR) + shoes + Tony's memory facts (fixed slots)
   → code builds the week: usual pattern, taper, readiness, shoe rules, load cap, busy times
   → SIE Qwen writes one reason per session (it cannot change the sessions)
-  → guardrails → AgentActions the app puts on the calendar (+ SingleStore audit record)
+  → guardrails → AgentActions the app puts on the calendar (+ audit record in the database)
 
 Hard decisions stay in code so the plan is safe and repeatable; the model only explains."""
 from __future__ import annotations

@@ -147,7 +147,7 @@ class ShoesResponse(BaseModel):
     live: bool          # true = SIE ranked and decided; false = deterministic fallback
     source: str         # "sie" | "rules" | "fresh"
     candidatesFrom: Optional[str] = None
-    memorySource: Optional[str] = None     # "phone" | "bundled" | None   # "web-singlestore" | "web-snapshot" | "catalog"
-    auditId: Optional[str] = None          # SingleStore recommendations row, when logging is on
+    memorySource: Optional[str] = None     # "phone" | "bundled" | None   # "web-db" | "web-snapshot" | "catalog"
+    auditId: Optional[str] = None          # recommendations row in the database, when logging is on
     identity: Optional[dict] = None        # Persona age check: {required, verified, claimType, method?}
     historySource: Optional[str] = None    # "phone" (sent now) | "stored" (kept for this user) | "persona" (demo files)

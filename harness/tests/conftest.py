@@ -24,11 +24,11 @@ def _catalog_only(monkeypatch, request):
 
 
 @pytest.fixture(autouse=True)
-def _no_real_singlestore(monkeypatch, request):
+def _no_real_database(monkeypatch, request):
     """Never touch a real database in tests (test_store.py sets a fake one)."""
     if request.node.fspath.basename != "test_store.py":
-        monkeypatch.delenv("SINGLESTORE_URL", raising=False)
-        monkeypatch.delenv("SINGLESTORE_DB_URL", raising=False)
+        monkeypatch.delenv("DATABASE_URL", raising=False)
+        monkeypatch.delenv("POSTGRES_URL", raising=False)
 
 
 

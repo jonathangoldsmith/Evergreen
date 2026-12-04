@@ -18,7 +18,7 @@ client = TestClient(app)
 @pytest.fixture
 def db(monkeypatch):
     conn = Conn()
-    monkeypatch.setenv("SINGLESTORE_URL", "user:pw@fake:3306/db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://fake")
     monkeypatch.setattr(store, "_conn", lambda: conn)
     return conn
 
@@ -200,7 +200,7 @@ def test_a_display_name_is_checked(db):
 
 
 def test_without_a_store_buddy_routes_fail_closed(monkeypatch):
-    monkeypatch.delenv("SINGLESTORE_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     assert invite().status_code == 503
     assert client.put(f"/users/{INVITER}/push-token", json={"token": TOKEN, "environment": "sandbox"}).status_code == 503
 

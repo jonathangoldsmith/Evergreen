@@ -11,11 +11,11 @@ BOB = "usr_bbbbbbbbbbbbbbbb"
 client = TestClient(app)
 
 
-@pytest.fixture(params=["memory", "singlestore"])
+@pytest.fixture(params=["memory", "database"])
 def backend(request, monkeypatch):
-    if request.param == "singlestore":
+    if request.param == "database":
         conn = Conn()
-        monkeypatch.setenv("SINGLESTORE_URL", "user:pw@fake:3306/db")
+        monkeypatch.setenv("DATABASE_URL", "postgresql://fake")
         monkeypatch.setattr(store, "_conn", lambda: conn)
         return conn
     return None

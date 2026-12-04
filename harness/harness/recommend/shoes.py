@@ -38,11 +38,11 @@ DEFAULT_RESEARCH = "jordan"   # the reviewed road shoes everyone without their o
 
 
 def candidates(persona: str) -> tuple[list[dict], str]:
-    """Web research from SingleStore, else the deployed snapshot, else the fake catalog.
+    """Web research from the database, else the deployed snapshot, else the fake catalog.
     A real person (no research of their own yet) gets the default pool of reviewed road shoes."""
     rows = store.cached_candidates(persona)          # memory only: the database is never on the request path
     if rows:
-        return rows, "web-singlestore"
+        return rows, "web-db"
     store.refresh_candidates_async(persona)
     snap = research.load_snapshot(persona) or research.load_snapshot(DEFAULT_RESEARCH)
     if snap:

@@ -2,7 +2,7 @@ import Foundation
 
 /// Asks the harness's `POST /shoes/recommend` for Jordan's next pair
 /// (harness/INTEGRATION.md): real shoes from review sites, ranked and picked on
-/// Superlinked SIE, cited by Senso, logged in SingleStore. It answers in the
+/// Superlinked SIE, cited by Senso, logged in Postgres. It answers in the
 /// app's own `Purchase` shape. Swift keeps approval, ids, break-in runs and the
 /// calendar; any failure, or no answer within 6 seconds, means the stand-in's
 /// own pick runs instead.
@@ -11,7 +11,7 @@ struct RecommendClient: Sendable {
     let secret: String
 
     static let timeout: TimeInterval = 6
-    static let defaultURL = URL(string: "https://trackerplusplus-harness.vercel.app")!
+    static let defaultURL = URL(string: "https://api.evergreenwellness.app")!
 
     /// Configured once there's a shared secret: from the app's page in iOS
     /// Settings, else built in from the git-ignored `app/Secrets.xcconfig`

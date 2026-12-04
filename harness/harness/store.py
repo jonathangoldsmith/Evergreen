@@ -1,7 +1,8 @@
-"""Optional SingleStore layer: web shoe candidates and a permanent recommendation log (the audit trail).
+"""Optional Postgres layer (Neon, added to the Vercel project from the Marketplace): web shoe
+candidates, a permanent recommendation log (the audit trail) and each person's kept data.
 
-Off unless SINGLESTORE_URL is set (e.g. "user:password@host:3306/database" from the workspace's
-Connect → Python screen). Everything is best-effort: a failure never blocks or breaks a recommendation.
+Off unless DATABASE_URL is set (Neon's integration sets it; POSTGRES_URL also works). Best-effort
+for recommendations: a failure never blocks or breaks a pick.
 
 Tables (created on first use):
   shoe_candidates(persona, id, fetched_at, doc JSON)          web research, one row per shoe
@@ -10,7 +11,7 @@ Tables (created on first use):
   guardrail_events(user_id, event_id, type, created_at, doc)  the brake's events from the phone (plan item 9)
   buddy_pairs, buddy_notes, buddy_redeem_failures, push_tokens  the accountability buddy (item 22)
 For a real person, `persona` in recommendations and verifications holds their anonymous `usr_` id.
-Without SINGLESTORE_URL, user history and verifications live in memory (lost on a cold start).
+Without DATABASE_URL, user history and verifications live in memory (lost on a cold start).
 """
 from __future__ import annotations
 
@@ -26,45 +27,66 @@ from harness import config  # noqa: F401  (loads harness/.env)
 DDL = [
     """CREATE TABLE IF NOT EXISTS verifications (
         persona VARCHAR(32) NOT NULL, relay_token VARCHAR(256) NOT NULL, relay_secret VARCHAR(256) NOT NULL,
-        status VARCHAR(16) NOT NULL, claim_type VARCHAR(64), doc JSON, updated_at DATETIME(6) NOT NULL,
+        status VARCHAR(16) NOT NULL, claim_type VARCHAR(64), doc JSONB, updated_at TIMESTAMP(6) NOT NULL,
         PRIMARY KEY (persona))""",
     """CREATE TABLE IF NOT EXISTS shoe_candidates (
-        persona VARCHAR(32) NOT NULL, id VARCHAR(128) NOT NULL, fetched_at DATETIME NOT NULL,
-        doc JSON NOT NULL, PRIMARY KEY (persona, id))""",
+        persona VARCHAR(32) NOT NULL, id VARCHAR(128) NOT NULL, fetched_at TIMESTAMP NOT NULL,
+        doc JSONB NOT NULL, PRIMARY KEY (persona, id))""",
     """CREATE TABLE IF NOT EXISTS recommendations (
-        id VARCHAR(36) NOT NULL, created_at DATETIME(6) NOT NULL, persona VARCHAR(32) NOT NULL,
-        source VARCHAR(16) NOT NULL, item VARCHAR(256), latency_ms INT, doc JSON NOT NULL,
-        PRIMARY KEY (id), SORT KEY (created_at))""",
+        id VARCHAR(36) NOT NULL, created_at TIMESTAMP(6) NOT NULL, persona VARCHAR(32) NOT NULL,
+        source VARCHAR(16) NOT NULL, item VARCHAR(256), latency_ms INT, doc JSONB NOT NULL,
+        PRIMARY KEY (id))""",
     """CREATE TABLE IF NOT EXISTS user_history (
-        user_id VARCHAR(80) NOT NULL, updated_at DATETIME(6) NOT NULL, doc JSON NOT NULL,
+        user_id VARCHAR(80) NOT NULL, updated_at TIMESTAMP(6) NOT NULL, doc JSONB NOT NULL,
         PRIMARY KEY (user_id))""",
     """CREATE TABLE IF NOT EXISTS guardrail_events (
         user_id VARCHAR(80) NOT NULL, event_id VARCHAR(64) NOT NULL, type VARCHAR(32) NOT NULL,
-        created_at DATETIME(6) NOT NULL, received_at DATETIME(6) NOT NULL, doc JSON NOT NULL,
-        PRIMARY KEY (user_id, event_id), SHARD KEY (user_id))""",
+        created_at TIMESTAMP(6) NOT NULL, received_at TIMESTAMP(6) NOT NULL, doc JSONB NOT NULL,
+        PRIMARY KEY (user_id, event_id))""",
     """CREATE TABLE IF NOT EXISTS buddy_pairs (
         pair_id VARCHAR(36) NOT NULL, inviter_id VARCHAR(80) NOT NULL, friend_id VARCHAR(80),
         code_hash VARCHAR(64) NOT NULL, status VARCHAR(16) NOT NULL, inviter_display_name VARCHAR(40) NOT NULL,
-        created_at DATETIME(6) NOT NULL, expires_at DATETIME(6) NOT NULL, paired_at DATETIME(6),
-        PRIMARY KEY (pair_id), SHARD KEY (pair_id))""",
+        created_at TIMESTAMP(6) NOT NULL, expires_at TIMESTAMP(6) NOT NULL, paired_at TIMESTAMP(6),
+        PRIMARY KEY (pair_id))""",
     """CREATE TABLE IF NOT EXISTS buddy_notes (
         pair_id VARCHAR(36) NOT NULL, note_id VARCHAR(64) NOT NULL, inviter_id VARCHAR(80) NOT NULL,
         friend_id VARCHAR(80) NOT NULL, status VARCHAR(16) NOT NULL, attempts INT NOT NULL,
-        created_at DATETIME(6) NOT NULL, doc JSON NOT NULL,
-        PRIMARY KEY (pair_id, note_id), SHARD KEY (pair_id))""",
+        created_at TIMESTAMP(6) NOT NULL, doc JSONB NOT NULL,
+        PRIMARY KEY (pair_id, note_id))""",
     """CREATE TABLE IF NOT EXISTS buddy_redeem_failures (
-        user_id VARCHAR(80) NOT NULL, at DATETIME(6) NOT NULL, SHARD KEY (user_id))""",
+        user_id VARCHAR(80) NOT NULL, at TIMESTAMP(6) NOT NULL)""",
     """CREATE TABLE IF NOT EXISTS coach_shares (
         share_id VARCHAR(36) NOT NULL, user_id VARCHAR(80) NOT NULL, token_hash VARCHAR(64) NOT NULL,
-        display_name VARCHAR(40) NOT NULL, include_feelings TINYINT NOT NULL, created_at DATETIME(6) NOT NULL,
-        expires_at DATETIME(6) NOT NULL, revoked_at DATETIME(6), PRIMARY KEY (share_id), SHARD KEY (share_id))""",
+        display_name VARCHAR(40) NOT NULL, include_feelings SMALLINT NOT NULL, created_at TIMESTAMP(6) NOT NULL,
+        expires_at TIMESTAMP(6) NOT NULL, revoked_at TIMESTAMP(6), PRIMARY KEY (share_id))""",
     """CREATE TABLE IF NOT EXISTS devices (
         device_id VARCHAR(36) NOT NULL, user_id VARCHAR(80) NOT NULL, token_hash VARCHAR(64) NOT NULL,
-        created_at DATETIME(6) NOT NULL, PRIMARY KEY (device_id), SHARD KEY (device_id))""",
+        created_at TIMESTAMP(6) NOT NULL, PRIMARY KEY (device_id))""",
     """CREATE TABLE IF NOT EXISTS push_tokens (
         user_id VARCHAR(80) NOT NULL, token VARCHAR(200) NOT NULL, environment VARCHAR(16) NOT NULL,
-        updated_at DATETIME(6) NOT NULL, PRIMARY KEY (user_id), SHARD KEY (user_id))""",
+        updated_at TIMESTAMP(6) NOT NULL, PRIMARY KEY (user_id))""",
 ]
+# Lookups that aren't by primary key. Separate from DDL, which lists only tables.
+INDEXES = [
+    "CREATE INDEX IF NOT EXISTS recommendations_created ON recommendations (created_at)",
+    "CREATE INDEX IF NOT EXISTS devices_user ON devices (user_id)",
+    "CREATE INDEX IF NOT EXISTS coach_shares_token ON coach_shares (token_hash)",
+    "CREATE INDEX IF NOT EXISTS coach_shares_user ON coach_shares (user_id)",
+    "CREATE INDEX IF NOT EXISTS buddy_pairs_code ON buddy_pairs (code_hash)",
+    "CREATE INDEX IF NOT EXISTS buddy_redeem_failures_user ON buddy_redeem_failures (user_id)",
+]
+
+
+def upsert(table: str, cols: tuple[str, ...], key: tuple[str, ...], replace: bool = True) -> str:
+    """INSERT that, on a repeated key, replaces the row (replace=True) or skips it. The same
+    spelling runs on Postgres and on the tests' SQLite."""
+    sql = (f"INSERT INTO {table} ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) "
+           f"ON CONFLICT ({', '.join(key)}) ")
+    if not replace:
+        return sql + "DO NOTHING"
+    return sql + "DO UPDATE SET " + ", ".join(f"{c} = excluded.{c}" for c in cols if c not in key)
+
+
 # Columns that hold a user's anonymous id. delete_user erases every table that has one,
 # so a new table is covered the moment its DDL names one (eng review E8).
 USER_COLUMNS = ("user_id", "persona", "inviter_id", "friend_id")
@@ -91,55 +113,8 @@ _cache: dict[str, tuple[float, list[dict]]] = {}
 
 
 def url() -> str:
-    """SINGLESTORE_URL or SINGLESTORE_DB_URL; a singlestoredb:// or mysql:// prefix is fine."""
-    return (os.environ.get("SINGLESTORE_URL") or os.environ.get("SINGLESTORE_DB_URL") or "").strip()
-
-
-def connect_args(raw: str) -> dict:
-    """Accepts either the portal's mysql command line (mysql -u USER -h HOST -P PORT --password='...' [-D DB | DB])
-    or user:password@host:port/database. Parsed by hand: passwords often contain @ : , / # that break URLs."""
-    raw = raw.strip()
-    if raw.startswith("mysql ") or raw.startswith("-"):
-        return _cli_args(raw)
-    for prefix in ("singlestoredb://", "mysql://", "singlestore://"):
-        if raw.startswith(prefix):
-            raw = raw[len(prefix):]
-    creds, _, rest = raw.rpartition("@")
-    rest = rest.split("?", 1)[0]          # options only after the host; passwords may contain '?'
-    user, _, password = creds.partition(":")
-    hostport, _, database = rest.partition("/")
-    host, _, port = hostport.rpartition(":") if ":" in hostport else (hostport, "", "")
-    args = {"host": host, "port": int(port) if port else 3306, "user": user, "password": password}
-    if database:
-        args["database"] = database
-    return args
-
-
-def _cli_args(raw: str) -> dict:
-    import shlex
-    tokens = shlex.split(raw)
-    if tokens and tokens[0] == "mysql":
-        tokens = tokens[1:]
-    args: dict = {"port": 3306}
-    flags = {"-u": "user", "--user": "user", "-h": "host", "--host": "host", "-P": "port", "--port": "port",
-             "-p": "password", "--password": "password", "-D": "database", "--database": "database"}
-    i = 0
-    while i < len(tokens):
-        t = tokens[i]
-        if "=" in t and t.startswith("--"):
-            name, value = t.split("=", 1)
-            if name in flags:
-                args[flags[name]] = value
-        elif t in flags and i + 1 < len(tokens):
-            args[flags[t]] = tokens[i + 1]
-            i += 1
-        elif t.startswith("-p") and len(t) > 2:
-            args["password"] = t[2:]
-        elif not t.startswith("-"):
-            args["database"] = t
-        i += 1
-    args["port"] = int(args["port"])
-    return args
+    """DATABASE_URL (set by Neon's Vercel integration), else POSTGRES_URL: a postgresql:// connection string with sslmode=require."""
+    return (os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL") or "").strip()
 
 
 def enabled() -> bool:
@@ -147,9 +122,9 @@ def enabled() -> bool:
 
 
 def _conn():
-    """One connection per warm instance, reopened if it dropped."""
+    """One connection per warm instance, reopened if it dropped (Neon pauses an idle database)."""
     global _conn_obj, _ready
-    import singlestoredb as s2
+    import psycopg
     with _lock:
         if _conn_obj is not None:
             try:
@@ -158,10 +133,11 @@ def _conn():
                 return _conn_obj
             except Exception:
                 _conn_obj = None
-        _conn_obj = s2.connect(**connect_args(url()), autocommit=True)
+        # prepare_threshold=None: Neon's pooled URL goes through PgBouncer, which can't keep prepared statements.
+        _conn_obj = psycopg.connect(url(), autocommit=True, prepare_threshold=None, connect_timeout=10)
         if not _ready:
             with _conn_obj.cursor() as cur:
-                for stmt in DDL:
+                for stmt in DDL + INDEXES:
                     cur.execute(stmt)
             _ready = True
         return _conn_obj
@@ -175,7 +151,7 @@ def _json(value):
 
 def save_candidates(snap: dict) -> str:
     if not enabled():
-        return "off (no SINGLESTORE_URL)"
+        return "off (no DATABASE_URL)"
     try:
         fetched = datetime.fromisoformat(snap["fetchedAt"]).astimezone(timezone.utc).replace(tzinfo=None)
         with _conn().cursor() as cur:
@@ -195,7 +171,7 @@ def cached_candidates(persona: str) -> list[dict] | None:
 
 
 def refresh_candidates_async(persona: str) -> None:
-    """Fill the cache in the background so the next request can use SingleStore's candidates."""
+    """Fill the cache in the background so the next request can use the stored candidates."""
     if enabled():
         threading.Thread(target=load_candidates, args=(persona,), daemon=True).start()
 
@@ -203,10 +179,10 @@ def refresh_candidates_async(persona: str) -> None:
 def warm(persona: str = "jordan") -> dict:
     """Open the connection and load candidates now (called by /warm before the demo)."""
     if not enabled():
-        return {"singlestore": "off"}
+        return {"database": "off"}
     t = time.monotonic()
     rows = load_candidates(persona)
-    return {"singlestore_ms": int((time.monotonic() - t) * 1000), "singlestore_candidates": len(rows or [])}
+    return {"database_ms": int((time.monotonic() - t) * 1000), "database_candidates": len(rows or [])}
 
 
 def load_candidates(persona: str) -> list[dict] | None:
@@ -281,7 +257,7 @@ def _row(r) -> dict:
             "persona": r[2], "source": r[3], "item": r[4], "latencyMs": r[5], "record": _json(r[6])}
 
 
-# --- identity verification (Persona Relay); memory fallback when SingleStore is off ---
+# --- identity verification (Persona Relay); memory fallback when the store is off ---
 
 _verifications: dict[str, dict] = {}
 
@@ -293,8 +269,8 @@ def save_verification(persona: str, rec: dict) -> None:
         return
     try:
         with _conn().cursor() as cur:
-            cur.execute("REPLACE INTO verifications (persona, relay_token, relay_secret, status, claim_type, doc, updated_at) "
-                        "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            cur.execute(upsert("verifications", ("persona", "relay_token", "relay_secret", "status", "claim_type",
+                                                 "doc", "updated_at"), ("persona",)),
                         (persona, rec["relay_token"], rec["relay_secret"], rec["status"], rec.get("claim_type"),
                          json.dumps(rec.get("doc") or {}), datetime.now(timezone.utc).replace(tzinfo=None)))
     except Exception:
@@ -317,7 +293,7 @@ def get_verification(persona: str) -> dict | None:
     return _verifications.get(persona)
 
 
-# --- a real person's history (Apple Health, sent by the phone); memory fallback when SingleStore is off ---
+# --- a real person's history (Apple Health, sent by the phone); memory fallback when the store is off ---
 
 _histories: dict[str, dict] = {}
 
@@ -329,7 +305,7 @@ def save_history(user: str, doc: dict) -> None:
         return
     try:
         with _conn().cursor() as cur:
-            cur.execute("REPLACE INTO user_history (user_id, updated_at, doc) VALUES (%s, %s, %s)",
+            cur.execute(upsert("user_history", ("user_id", "updated_at", "doc"), ("user_id",)),
                         (user, datetime.now(timezone.utc).replace(tzinfo=None), json.dumps(doc, default=str)))
     except Exception:
         pass
@@ -408,12 +384,12 @@ def save_events(user: str, events: list[dict], upsert_types: set[str]) -> list[s
         at = datetime.fromisoformat(str(e["at"])).astimezone(timezone.utc).replace(tzinfo=None)
         row = (user, e["id"], e["type"], at, now, json.dumps(e, default=str))
         (replace if e["type"] in upsert_types else insert).append(row)
-    cols = "(user_id, event_id, type, created_at, received_at, doc) VALUES (%s, %s, %s, %s, %s, %s)"
+    cols, key = ("user_id", "event_id", "type", "created_at", "received_at", "doc"), ("user_id", "event_id")
     with _conn().cursor() as cur:
         if insert:
-            cur.executemany(f"INSERT IGNORE INTO guardrail_events {cols}", insert)
+            cur.executemany(upsert("guardrail_events", cols, key, replace=False), insert)
         if replace:
-            cur.executemany(f"REPLACE INTO guardrail_events {cols}", replace)
+            cur.executemany(upsert("guardrail_events", cols, key), replace)
     return [e["id"] for e in events]
 
 

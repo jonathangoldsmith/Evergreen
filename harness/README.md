@@ -23,14 +23,14 @@ PYTHONPATH=. uv run uvicorn api.index:app --reload --port 8000
 | `POST /warm` | Loads the two SIE models before the demo, since cold starts can take minutes |
 | `POST /evidence` | `{purchaseKind, query}` → `{evidence, live}`, the shape `EvidenceClient.swift` expects. Cached passages until Senso is wired. Open even when a secret is set, because the app sends no header. |
 | `POST /workouts/recommend` | The next 7 days from health data, shoe condition and memory: `{persona, now, shoes?, newPairArrives?, raceDate?, busy[]}` → `{summary, signals, actions[], memoryUsed, source, auditId}`. Needs the secret. With a `user`, it also needs that user's device token (range plan task T12). |
-| `POST /shoes/prefetch?persona=jordan` | Researches shoes on the web now (Nimble + SIE, about 30 s) and stores them in SingleStore when configured. Needs the secret. |
-| `GET /audit/recent?persona=jordan&limit=20` | The latest recommendations from SingleStore. Needs the secret; 503 when SingleStore is off. |
+| `POST /shoes/prefetch?persona=jordan` | Researches shoes on the web now (Nimble + SIE, about 30 s) and stores them in the database when configured. Needs the secret. |
+| `GET /audit/recent?persona=jordan&limit=20` | The latest recommendations from the database. Needs the secret; 503 when it's off. |
 | `GET /audit/{auditId}` | One full audit record. Needs the secret. |
 | `POST /devices` | `{user}` → `{token}`: registers an install once (eng review D7). Needs the shared secret; every `/users/{user}/...` route below needs `Authorization: Bearer <token>` for that user instead. |
 | `POST`, `GET /users/{user}/coach-shares`; `PATCH`, `DELETE /users/{user}/coach-shares/{id}` | Coach links (range plan item 20): make one with `{displayName, includeFeelings}` (the token is in that answer only), list, change the tick or renew, revoke. |
 | `GET /coach`, `POST /coach/view` | The coach's read-only page: the last 4 weeks of swaps and weekly counts. The link is `/coach#<token>`; the page's one script posts the token to `/coach/view` in the body, so it never sits in a URL the server logs (range plan task T3). Public, `noindex`, `no-store`; revoked, expired and unknown links read the same. |
 | `GET /coach/{token}` | Links made before T3, and coaches without JavaScript: the same page, but the token is in the logged path. |
-| `POST /users/{user}/events` | The phone's guardrail and push events (range plan item 9): strict typed events, each stored once; `range_week` updates in place. Returns the ids stored and any buddy notes sent. 503 without SingleStore. Needs the secret. |
+| `POST /users/{user}/events` | The phone's guardrail and push events (range plan item 9): strict typed events, each stored once; `range_week` updates in place. Returns the ids stored and any buddy notes sent. 503 without the database. Needs the secret. |
 | `POST /users/{user}/buddy` | `{displayName}` → `{code, expiresAt}`: an 8-character invite, good once for 48 hours (range plan item 22). |
 | `POST /users/{user}/buddy/redeem` | `{code}` pairs the friend; refusals say why (`own_code`, `used`, `expired`, `already_paired`, `unknown_code`, `too_many_tries`). |
 | `GET`, `PATCH`, `DELETE /users/{user}/buddy` | The pair's status and the friend's last notes (never another person's id); rename the inviter's display name; unpair. |
@@ -46,7 +46,7 @@ curl -s localhost:8000/shoes/recommend -H 'content-type: application/json' -d '{
 
 ## How it decides
 
-**Where the shoes come from:** web research, not a fixed list. `scripts/prefetch_web.py jordan` searches expert review sites with **Nimble** (2 queries, about 12 pages), and **SIE Qwen3.8** extracts each recommended model (price, toe box, plate, cushion, drop, a quote and the URL). The result is saved to `harness/data/web_candidates/jordan.json`, committed and deployed. At request time the harness reads SingleStore if `SINGLESTORE_URL` is set, else that snapshot, else the fake catalog. `candidatesFrom` in the response says which. Delivery is simulated (Demo store, ships in 3 days), because reviews carry no arrival dates. `scripts/add_images.py jordan` then finds a product photo per shoe (Nimble finds pages about it; the page's `og:image` is used if it names the model or comes from a product page, isn't a generic banner, and actually serves an image). The response carries `imageUrl` on the purchase and on every option.
+**Where the shoes come from:** web research, not a fixed list. `scripts/prefetch_web.py jordan` searches expert review sites with **Nimble** (2 queries, about 12 pages), and **SIE Qwen3.8** extracts each recommended model (price, toe box, plate, cushion, drop, a quote and the URL). The result is saved to `harness/data/web_candidates/jordan.json`, committed and deployed. At request time the harness reads the database if `DATABASE_URL` is set, else that snapshot, else the fake catalog. `candidatesFrom` in the response says which. Delivery is simulated (Demo store, ships in 3 days), because reviews carry no arrival dates. `scripts/add_images.py jordan` then finds a product photo per shoe (Nimble finds pages about it; the page's `og:image` is used if it names the model or comes from a product page, isn't a generic banner, and actually serves an image). The response carries `imageUrl` on the purchase and on every option.
 
 To connect the app, see [INTEGRATION.md](INTEGRATION.md).
 
@@ -56,7 +56,7 @@ To connect the app, see [INTEGRATION.md](INTEGRATION.md).
 3. Hard filters in code: fit notes (toe box must be confirmed wide, no carbon plate, surface), real cushioning and no zero-drop for long runs of 15 km or more, and arrival at least 3 days before the race.
 4. **Superlinked SIE:** `Qwen/Qwen3-Reranker-4B` scores the shortlist against the runner's profile, and the top 4 go to `Qwen/Qwen3.8-27B-FP8`, which picks one and writes why each other shoe lost, constrained to a JSON schema.
 5. Guardrails: the pick must be on the shortlist, and every other shoe needs a short reason. Otherwise, or on any SIE error or timeout, a deterministic pick: high cushion for long runs ≥15 km, then cheapest. `source` says which path answered.
-6. Audit: with `SINGLESTORE_URL` set, every recommendation (inputs, shortlist, rejections, pick, citations, timing) is written to a `recommendations` table, and the response carries its `auditId`.
+6. Audit: with `DATABASE_URL` set, every recommendation (inputs, shortlist, rejections, pick, citations, timing) is written to a `recommendations` table, and the response carries its `auditId`.
 7. Mandate: over the `any` line's `maxAutoCents` means `awaitingApproval`. Approval, cancellation, action ids and break-in runs stay in Swift.
 
 The whole route has a 5 s budget. Measured on Jordan with web candidates: about 3.5–4 s live and about 0.3 s on the fallback.
@@ -72,7 +72,7 @@ The whole route has a 5 s budget. Measured on Jordan with web candidates: about 
 - **Calendar:** sessions overlapping `busy` move to right after the event.
 - **Web suggestions (optional):** `scripts/prefetch_ideas.py` has Nimble search expert guidance (taper, race-week drills, cross-training on worn shoes, breaking in new shoes) and Qwen extracts small session ideas with their source into `harness/data/workout_ideas/running.json`. The recommender offers at most 2 as `suggestions` (never booked): only low-risk kinds (strides, shakeout, mobility, drills, walk), matching the week's phase, within the load headroom, no extra running on worn shoes before the new pair, and running add-ons attached to a planned run (`attachTo`).
 - **Citations:** each session's `evidence` cites a web source behind its rule (taper, worn shoes, break-in) when one was found.
-- **Reasons:** SIE Qwen3.8 writes one sentence per session, all calls in parallel (about 1.5 s). A template is the fallback. Every plan is logged to SingleStore.
+- **Reasons:** SIE Qwen3.8 writes one sentence per session, all calls in parallel (about 1.5 s). A template is the fallback. Every plan is logged to the database.
 
 Actions use the app's `AgentAction` shape (`addWorkout` with an `after` slot; ids are stable as `wk-<date>-<activity>`), so the app can put them on the calendar. Memory facts are rebuilt with `node harness/scripts/build_memory.mjs` (from the repo root).
 
@@ -81,7 +81,7 @@ Actions use the app's `AgentAction` shape (`addWorkout` with an `after` slot; id
 Both recommenders also plan for a real person, not just the demo personas. The phone sends `user` (its anonymous device id, `usr_` + 16 hex, an HMAC under a per-install secret: no name, email or account) and `history` (its Apple Health workouts with type, times, average heart rate, distance and indoors, plus per day minutes asleep and resting heart rate). `persona` is `"me"`.
 
 - **Which history** (`harness/people.py`): the history sent with the request, else the one last kept for that `user`, else the persona's files. The response's `historySource` says which: `phone`, `stored` or `persona`. A person with no history at all gets a 404.
-- **Kept per user:** with a `user`, the latest history is stored in SingleStore (`user_history`; memory when SingleStore is off), so later calls can plan without resending it. Recommendations and the age check are keyed by `user` too. Audit records leave the history out.
+- **Kept per user:** with a `user`, the latest history is stored in the database (`user_history`; memory when it's off), so later calls can plan without resending it. Recommendations and the age check are keyed by `user` too. Audit records leave the history out.
 - **Shoes for a real person:** wear comes from their own run distances; candidates fall back to the default pool of reviewed road shoes (`DEFAULT_RESEARCH`), and there are no fit notes until they give some.
 
 | Route | Secret | What it does |
@@ -99,19 +99,15 @@ Purchases unlock once the person passes a Persona age check (18+). Only a yes/no
 | `POST /verify/check` `{persona}` | After the flow: gets a challenge, blinds a token, has Persona sign it (Privacy Pass, API key), unblinds and checks it locally, redeems it on the relay, and stores the claim (`passed`/`failed`, method). Redeems once. |
 | `GET /verify/status?persona=` | `{required, verified, state, claimType, method, verifiedAt, sandbox}` |
 
-`/shoes/recommend` returns `identity` and keeps every purchase `awaitingApproval` (with "Verify you're over 18 with Persona…" in `noticed`) until the person is verified; the audit record includes it. Verification state is stored in SingleStore (`verifications` table; memory fallback). Blind RSA follows RFC 9474 (SHA-384 PSS, salt 48); Persona's token input hashes the nonce, MAC and key id as text, checked against Persona's published test vector in `tests/test_persona.py`. In sandbox, claims pass even if the flow wasn't completed.
+`/shoes/recommend` returns `identity` and keeps every purchase `awaitingApproval` (with "Verify you're over 18 with Persona…" in `noticed`) until the person is verified; the audit record includes it. Verification state is stored in the database (`verifications` table; memory fallback). Blind RSA follows RFC 9474 (SHA-384 PSS, salt 48); Persona's token input hashes the nonce, MAC and key id as text, checked against Persona's published test vector in `tests/test_persona.py`. In sandbox, claims pass even if the flow wasn't completed.
 
-## SingleStore (audit log and candidate store)
+## Database (Neon Postgres)
 
-Off until `SINGLESTORE_URL` is set; the harness works the same without it.
+Postgres on Neon's free plan, added to the Vercel project from the Marketplace (Storage → Neon), which sets `DATABASE_URL` in every environment. Off until `DATABASE_URL` (or `POSTGRES_URL`) is set: recommendations work the same without it; guardrail events, buddies, coach links and device tokens answer 503, and production's `/health` fails.
 
-1. In the SingleStore portal, create a free starter workspace and a database (e.g. `evergreen`).
-2. Workspace → **Connect** → Python (or "Your app"): build the URL as `user:password@host:3306/evergreen`. The `singlestoredb://` prefix is optional.
-3. Put it in `harness/.env` as `SINGLESTORE_URL=...`.
-4. `PYTHONPATH=. uv run python scripts/singlestore_check.py jordan`. This creates the two tables, loads the web snapshot into `shoe_candidates`, writes and reads one audit record, and lists recent ones.
-5. Add it to Vercel and redeploy:
-   `uv run python -c "from harness import store; print(store.url(), end='')" | npx vercel env add SINGLESTORE_URL production`
-   `npx vercel deploy --prod --yes`. Then `/health` shows `"singlestore": true`.
+- Tables and indexes are created on first connect (`store.DDL`, `store.INDEXES`). Upserts are `INSERT … ON CONFLICT` from `store.upsert`, which the tests' SQLite runs unchanged.
+- Locally: `cd harness && vercel env pull .env` (git-ignored), then `PYTHONPATH=. uv run python scripts/db_check.py jordan`. It loads the web snapshot into `shoe_candidates`, writes and reads one audit record, and lists recent ones. It never prints the URL.
+- Neon's free plan pauses an idle database after 5 minutes; the first query after that waits for it to wake (under a second). It holds 1 GB and 100 compute-hours a month.
 
 What gets stored:
 - `shoe_candidates`: one row per shoe from the web research (`scripts/prefetch_web.py` or `POST /shoes/prefetch` writes it). Recommendations use it from memory only (loaded by `/warm` or in the background after the first request, cached 5 minutes), so the database is never on the request path; until then they use the snapshot.
@@ -131,10 +127,10 @@ and `defaults delete com.evergreentraining.app recommend_url` to go back to the 
 
 ## Deploy (Vercel)
 
-Live at **https://trackerplusplus-harness.vercel.app** (personal Vercel project `trackerplusplus-harness`, production, so no preview protection).
+Live at **https://api.evergreenwellness.app** (Vercel project `evergreen-harness` in the Disc-i team, Hobby plan; the domain's `api` CNAME at DreamHost points to Vercel).
 
-- Entry point: `main.py` exposes the FastAPI `app` (Vercel's zero-config FastAPI support); `vercel.json` stays empty. A rewrite to `api/index.py` dropped the request path.
+- Entry point: `main.py` exposes the FastAPI `app`; `vercel.json` sets `"framework": "fastapi"` so a new project serves it (without it the project defaults to "Other" and every path is 404). A rewrite to `api/index.py` dropped the request path.
 - Dependencies come from `requirements.txt`. `.vercelignore` keeps `.env`, tests and scripts out of the upload.
-- Environment variables (production): `SUPERLINKED_API_KEY`, `SENSO_API_KEY`, `NIMBLE_API_KEY`, `HARNESS_SECRET`. For guardrail events and the buddy: `SINGLESTORE_URL` (they refuse with 503 without it). For buddy notes: `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (the .p8 file's contents) and `APNS_TOPIC` (`com.evergreentraining.app`); without them notes stay pending and drop after 24 hours.
+- Environment variables (production): `SUPERLINKED_API_KEY`, `SENSO_API_KEY`, `NIMBLE_API_KEY`, `HARNESS_SECRET`. For guardrail events, the buddy, coach links and devices: `DATABASE_URL` from the Neon integration (they refuse with 503 without it). For buddy notes: `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (the .p8 file's contents) and `APNS_TOPIC` (`com.evergreentraining.app`); without them notes stay pending and drop after 24 hours.
 - `HARNESS_SECRET` is on: `/shoes/recommend` and `/warm` need `X-Harness-Secret: <value from harness/.env>`; `/health` and `/evidence` stay open.
-- Redeploy: `cd harness && scripts/deploy.sh`. It deploys to production, then runs the deploy check, `scripts/smoke.py` (range plan task T1): `/health` must show the store on (production answers 503 without it), and a throwaway id's coach share must round-trip through SingleStore before it's erased. A failing check exits 1. Before the demo: `POST /warm` with the header.
+- Redeploy: `cd harness && scripts/deploy.sh`. It deploys to production, then runs the deploy check, `scripts/smoke.py` (range plan task T1): `/health` must show the store on (production answers 503 without it), and a throwaway id's coach share must round-trip through the database before it's erased. A failing check exits 1. Before the demo: `POST /warm` with the header.
