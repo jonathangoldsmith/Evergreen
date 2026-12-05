@@ -275,6 +275,10 @@ final class AppModel {
     }
 
     func tick() async {
+        // No agent during onboarding: before the training-calendar step a
+        // Runna run reads as a meeting, and it moved Evergreen's run (with a
+        // notification) mid-onboarding. `completeOnboarding` ticks first.
+        guard onboarded else { return }
         recordUnansweredWeeks()
         uploadRangeWeek()
         Task { await outbox.flush() }
@@ -459,7 +463,8 @@ final class AppModel {
     }
 
     /// Starts clean: a reinstall keeps calendar events, so clear the plan and
-    /// any demo meeting a previous install left before the first plan syncs.
+    /// any demo meeting a previous install left before the first plan syncs,
+    /// then the agent's first tick, with the training calendars now chosen.
     func completeOnboarding() {
         calendarSync.removeAllEvents(around: storyDay)
         run.onboarded = true
@@ -468,6 +473,7 @@ final class AppModel {
         Task {
             await refreshHealth()
             if !health.workouts.isEmpty, !persona.key.isReal { switchPerson(to: .me) }
+            await tick()
         }
     }
 
