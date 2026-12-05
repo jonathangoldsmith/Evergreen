@@ -17,7 +17,7 @@ struct Slot: Codable, Hashable {
     var end: Date
     var activityType: String
     /// Where it happens when the agent changed it ("Demo Gym"); nil means the
-    /// plan's usual place. Shown in the app only; the calendar keeps its title.
+    /// plan's usual place. Shown in the app and as the calendar event's location.
     var place: String? = nil
 
     var minutes: Int { Int((end.timeIntervalSince(start) / 60).rounded()) }

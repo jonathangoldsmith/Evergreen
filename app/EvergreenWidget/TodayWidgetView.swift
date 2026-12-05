@@ -111,6 +111,14 @@ struct TodayWidgetView: View {
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(Color(.text))
                     .lineLimit(2)
+                // A quiet day says what's next instead of leaving the card blank.
+                if let next = moment.nextLine {
+                    Text(next)
+                        .font(.subheadline)
+                        .foregroundStyle(Color(.textMuted))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
                 Spacer(minLength: 0)
             }
         }

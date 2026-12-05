@@ -29,7 +29,16 @@ extension AppModel {
     func range(on day: Date) -> TodayRange? {
         let planned = todayPlanned(on: day)
         let bodyOff = BodySignal.read(healthDays, on: day, calendar: calendar).isOff
-        return TodayRange.make(workouts: workouts, on: day, planned: planned, bodyOff: bodyOff, calendar: calendar)
+        return TodayRange.make(workouts: workouts, on: day, planned: planned, plannedMinutes: plannedMinutes(on: day),
+                               bodyOff: bodyOff, calendar: calendar)
+    }
+
+    /// The longest workout planned that day, from the plan or a training calendar.
+    private func plannedMinutes(on day: Date) -> Double? {
+        let fromPlan = plan.filter { calendar.isDate($0.slot.start, inSameDayAs: day) }.map { Double($0.slot.minutes) }
+        let fromCalendars = trainingRuns.filter { calendar.isDate($0.start, inSameDayAs: day) && !isPausedForReturn($0) }
+            .map(\.minutes)
+        return (fromPlan + fromCalendars).max()
     }
 
     /// Training minutes logged on that day.

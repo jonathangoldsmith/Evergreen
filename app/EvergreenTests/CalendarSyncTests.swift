@@ -45,6 +45,14 @@ struct CalendarSyncTests {
         #expect(entry.end == Fixture.at(18, 45))
     }
 
+    @Test func aGymMoveBecomesTheEventsLocation() {
+        var inGym = Fixture.lunchWalk
+        inGym.slot.place = "Demo Gym"
+
+        #expect(entries([inGym])[0].location == "Demo Gym")
+        #expect(entries([Fixture.lunchWalk])[0].location == "")
+    }
+
     // MARK: Changes
 
     @Test func missingEventsAreCreated() {
@@ -73,6 +81,19 @@ struct CalendarSyncTests {
         #expect(changes.update == [.init(event: 7, entry: after[0])])
         #expect(changes.create.isEmpty)
         #expect(changes.delete.isEmpty)
+    }
+
+    @Test func aPlaceChangeUpdatesTheEventAndCancellingClearsIt() {
+        let outside = entries([Fixture.lunchWalk])[0]
+        var inGym = Fixture.lunchWalk
+        inGym.slot.place = "Demo Gym"
+        let gym = entries([inGym])
+
+        let moved = CalendarChanges(desired: gym, existing: [(id: 3, entry: outside)])
+        #expect(moved.update == [.init(event: 3, entry: gym[0])])
+
+        let cancelled = CalendarChanges(desired: [outside], existing: [(id: 3, entry: gym[0])])
+        #expect(cancelled.update == [.init(event: 3, entry: outside)])
     }
 
     @Test func anUndoneComebackDeletesItsEvent() {

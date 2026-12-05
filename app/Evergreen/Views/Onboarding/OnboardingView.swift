@@ -32,10 +32,8 @@ struct OnboardingView: View {
         .animation(.easeInOut(duration: 0.3), value: page)
     }
 
+    /// Onboarding ends, then the agent's first tick (`completeOnboarding`).
     private func finish() {
-        Task {
-            await model.tick()
-            model.completeOnboarding()
-        }
+        model.completeOnboarding()
     }
 }

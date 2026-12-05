@@ -129,6 +129,19 @@ struct WidgetTests {
         #expect(moments.allSatisfy { $0.run == nil })
     }
 
+    @Test func aQuietDaySaysWhatsNextUntilMidnight() throws {
+        var state = Self.state(run: nil)
+        state.today = "Nothing else today"
+        let moments = WidgetMoment.timeline(state, now: Fixture.at(19), calendar: Fixture.calendar)
+        #expect(moments.first?.nextLine == "Tomorrow: Easy run · 30 min")
+        // After midnight tomorrow's line is today's, so there's no "Tomorrow" under it.
+        #expect(moments.last?.line == "Easy run · 30 min")
+        #expect(moments.last?.nextLine == nil)
+        state.tomorrow = "Rest day"
+        #expect(WidgetMoment.timeline(state, now: Fixture.at(19), calendar: Fixture.calendar).first?.nextLine
+                == "Tomorrow: rest day")
+    }
+
     @Test func beforeAnyCountedDayTheRangeSaysSo() {
         let moment = WidgetMoment.timeline(.empty, now: Fixture.at(8), calendar: Fixture.calendar).first
         #expect(moment?.inRangeLine == "In range: —")

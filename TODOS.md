@@ -10,7 +10,8 @@
 - **Context:** On demo day the harness only serves `POST /evidence` (Senso search, 2.5 s cap, cached fallback). Start from the Swift rules and the PurchaseTests cases.
 - **Depends on / blocked by:** The harness's P0 `decide()` existing in this repo.
 
-### "Demo Gym" as the calendar event's location
+### "Demo Gym" as the calendar event's location — built 2026-12-05
+- **Built:** `CalendarEntry.location` from `Slot.place`, written to the event's `location` and part of the sync's equality, so a gym move updates the event and cancelling clears it. `CalendarSyncTests` covers both.
 - **What:** Carry `Slot.place` into `CalendarEntry` (init, equality, EventKit `location`) with a CalendarSyncTests case.
 - **Why:** D2 cut it to protect calendar sync on demo day; today the moved event keeps "Walk" with no location.
 - **Pros:** The Calendar app matches the agent's move exactly.
