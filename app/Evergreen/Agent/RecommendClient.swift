@@ -17,20 +17,26 @@ struct RecommendClient: Sendable {
     /// Settings, else built in from the git-ignored `app/Secrets.xcconfig`
     /// (`HARNESS_SECRET`). The URL defaults to the deployed harness.
     static func configured(defaults: UserDefaults = .standard, bundle: Bundle = .main) -> RecommendClient? {
-        func trimmed(_ value: String?) -> String {
-            value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        }
+        guard let secret = sharedSecret(defaults: defaults, bundle: bundle) else { return nil }
+        let raw = trimmed(defaults.string(forKey: "recommend_url"))
+        let url = raw.isEmpty ? defaultURL : URL(string: raw)
+        guard let url, url.scheme?.hasPrefix("http") == true else { return nil }
+        return RecommendClient(baseURL: url, secret: secret)
+    }
+
+    /// The harness's shared secret: from the app's page in iOS Settings, else
+    /// built in from `app/Secrets.xcconfig`. Nil when neither is set.
+    static func sharedSecret(defaults: UserDefaults = .standard, bundle: Bundle = .main) -> String? {
         var secret = trimmed(defaults.string(forKey: "harness_secret"))
         if secret.isEmpty {
             let built = trimmed(bundle.object(forInfoDictionaryKey: "HARNESS_SECRET") as? String)
             if !built.hasPrefix("$(") { secret = built }
         }
-        guard !secret.isEmpty else { return nil }
+        return secret.isEmpty ? nil : secret
+    }
 
-        let raw = trimmed(defaults.string(forKey: "recommend_url"))
-        let url = raw.isEmpty ? defaultURL : URL(string: raw)
-        guard let url, url.scheme?.hasPrefix("http") == true else { return nil }
-        return RecommendClient(baseURL: url, secret: secret)
+    private static func trimmed(_ value: String?) -> String {
+        value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
     }
 
     private struct Request: Encodable {

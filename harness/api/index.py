@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from fastapi.responses import HTMLResponse
 
-from harness import buddy, coach, config, devices, events, store
+from harness import buddy, coach, config, devices, events, ratelimit, store
 from harness.clients import sie
 from harness.evidence import senso
 from harness.models import USER_ID, EvidenceRequest, EvidenceResponse, ShoesRequest, ShoesResponse
@@ -19,7 +19,7 @@ app = FastAPI(title="Evergreen harness", version="0.1.0")
 
 
 def require_secret(x_harness_secret: str = Header(default="")) -> None:
-    """Only enforced when HARNESS_SECRET is set. /evidence stays open: EvidenceClient sends no header."""
+    """Only enforced when HARNESS_SECRET is set."""
     if config.HARNESS_SECRET and not hmac.compare_digest(x_harness_secret, config.HARNESS_SECRET):
         raise HTTPException(status_code=401, detail="bad secret")
 
@@ -65,6 +65,15 @@ def health(response: Response) -> dict:
             "nimble": bool(__import__("os").environ.get("NIMBLE_API_KEY")), "database": store.enabled(),
             "secret": bool(config.HARNESS_SECRET),
             "persona": bool(__import__("os").environ.get("PERSONA_API_KEY")), "version": app.version}
+
+
+_PRIVACY = (__import__("pathlib").Path(__file__).resolve().parents[1] / "harness" / "privacy.html").read_text()
+
+
+@app.get("/privacy", response_class=HTMLResponse)
+def privacy() -> HTMLResponse:
+    """Open: the app's privacy policy, the URL App Store Connect asks for."""
+    return HTMLResponse(_PRIVACY, headers={"Cache-Control": "public, max-age=3600"})
 
 
 @app.post("/warm", dependencies=[Depends(require_secret)])
@@ -249,14 +258,15 @@ def verify_status(persona: str) -> dict:
     return gate.status(persona)
 
 
-@app.post("/evidence", response_model=EvidenceResponse)
+@app.post("/evidence", response_model=EvidenceResponse,
+          dependencies=[Depends(require_secret), Depends(ratelimit.limit("evidence", "EVIDENCE_PER_HOUR"))])
 def evidence(req: EvidenceRequest) -> EvidenceResponse:
     items, live = senso.search(req.purchaseKind, req.query)
     return EvidenceResponse(evidence=items, live=live)
 
 
 @app.post("/shoes/recommend", response_model=ShoesResponse, response_model_exclude_none=True,
-          dependencies=[Depends(require_secret)])
+          dependencies=[Depends(require_secret), Depends(ratelimit.limit("shoes", "SHOES_PER_HOUR"))])
 def shoes_recommend(req: ShoesRequest, authorization: str = Header(default="")) -> ShoesResponse:
     require_device_for(req.user, authorization)
     try:

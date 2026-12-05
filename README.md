@@ -110,6 +110,7 @@ PYTHONPATH=. uv run uvicorn api.index:app --port 8000
 | `NIMBLE_API_KEY` | Web research, only for the prefetch scripts |
 | `DATABASE_URL` | Postgres (Neon, set by the Vercel integration): people's data, candidate store and audit log |
 | `HARNESS_SECRET` | Protects the paid routes (`X-Harness-Secret` header) |
+| `EVIDENCE_PER_HOUR`, `SHOES_PER_HOUR` | Calls per caller IP per hour on `/evidence` and `/shoes/recommend` before a 429 (default 60 each; optional) |
 | `PERSONA_API_KEY` | The 18+ age check before purchases (Persona Relay; a key with `privacy_pass.write` is enough, a `persona_sandbox_` key always passes). `PURCHASE_REQUIRES_AGE_CHECK=0` turns the gate off (optional) |
 
 Deployed at `https://api.evergreenwellness.app`. Deploy with `npx vercel deploy --prod --yes` from `harness/`.
@@ -129,10 +130,11 @@ npm install && npm test
 | Route | Secret | What it returns |
 |---|---|---|
 | `GET /health` | | Which services are configured |
+| `GET /privacy` | | The app's privacy policy (`harness/harness/privacy.html`), the URL for App Store Connect |
 | `POST /warm` | ✓ | Loads the SIE models and stored candidates. Run before a demo. |
 | `POST /shoes/recommend` | ✓ | Shoe condition + a `Purchase`: the pick, every option with why it lost, citations, photos, the age-check state (`identity`), `auditId` |
 | `POST /workouts/recommend` | ✓ | The next 7 days as calendar-ready actions, with reasons, citations, optional suggestions, `auditId` |
-| `POST /evidence` | | Cited passages for a purchase (Senso) |
+| `POST /evidence` | ✓ | Cited passages for a purchase (Senso). Capped per caller IP, like `/shoes/recommend` |
 | `POST /shoes/prefetch` | ✓ | Re-runs the web research into the database |
 | `GET /audit/recent`, `GET /audit/{id}` | ✓ | The audit trail |
 | `POST /verify/start` | ✓ | Starts a Persona age check: a `sessionToken` for the app to open Persona's flow (the relay secret stays on the server) |

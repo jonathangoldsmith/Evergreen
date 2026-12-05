@@ -20,8 +20,9 @@ PYTHONPATH=. uv run uvicorn api.index:app --reload --port 8000
 | Route | What it does |
 |---|---|
 | `GET /health` | Which keys are configured (never their values) |
+| `GET /privacy` | The app's privacy policy, from `harness/privacy.html`. Open. |
 | `POST /warm` | Loads the two SIE models before the demo, since cold starts can take minutes |
-| `POST /evidence` | `{purchaseKind, query}` → `{evidence, live}`, the shape `EvidenceClient.swift` expects. Cached passages until Senso is wired. Open even when a secret is set, because the app sends no header. |
+| `POST /evidence` | `{purchaseKind, query}` → `{evidence, live}`, the shape `EvidenceClient.swift` expects. Cached passages until Senso is wired. Needs the secret when one is set, and is capped per caller IP (`EVIDENCE_PER_HOUR`, default 60). |
 | `POST /workouts/recommend` | The next 7 days from health data, shoe condition and memory: `{persona, now, shoes?, newPairArrives?, raceDate?, busy[]}` → `{summary, signals, actions[], memoryUsed, source, auditId}`. Needs the secret. With a `user`, it also needs that user's device token (range plan task T12). |
 | `POST /shoes/prefetch?persona=jordan` | Researches shoes on the web now (Nimble + SIE, about 30 s) and stores them in the database when configured. Needs the secret. |
 | `GET /audit/recent?persona=jordan&limit=20` | The latest recommendations from the database. Needs the secret; 503 when it's off. |
@@ -132,5 +133,6 @@ Live at **https://api.evergreenwellness.app** (Vercel project `evergreen-harness
 - Entry point: `main.py` exposes the FastAPI `app`; `vercel.json` sets `"framework": "fastapi"` so a new project serves it (without it the project defaults to "Other" and every path is 404). A rewrite to `api/index.py` dropped the request path.
 - Dependencies come from `requirements.txt`. `.vercelignore` keeps `.env`, tests and scripts out of the upload.
 - Environment variables (production): `SUPERLINKED_API_KEY`, `SENSO_API_KEY`, `NIMBLE_API_KEY`, `HARNESS_SECRET`. For guardrail events, the buddy, coach links and devices: `DATABASE_URL` from the Neon integration (they refuse with 503 without it). For buddy notes: `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (the .p8 file's contents) and `APNS_TOPIC` (`com.evergreentraining.app`); without them notes stay pending and drop after 24 hours.
-- `HARNESS_SECRET` is on: `/shoes/recommend` and `/warm` need `X-Harness-Secret: <value from harness/.env>`; `/health` and `/evidence` stay open.
+- `HARNESS_SECRET` is on: `/shoes/recommend`, `/evidence` and `/warm` need `X-Harness-Secret: <value from harness/.env>`; `/health` and `/privacy` stay open.
+- `/evidence` and `/shoes/recommend` allow 60 calls per caller IP per hour (`EVIDENCE_PER_HOUR`, `SHOES_PER_HOUR`), then answer 429 with `Retry-After`. The count is shared through the `rate_hits` table, which keeps only hashed IPs for an hour (`harness/ratelimit.py`).
 - Redeploy: `cd harness && scripts/deploy.sh`. It deploys to production, then runs the deploy check, `scripts/smoke.py` (range plan task T1): `/health` must show the store on (production answers 503 without it), and a throwaway id's coach share must round-trip through the database before it's erased. A failing check exits 1. Before the demo: `POST /warm` with the header.

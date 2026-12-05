@@ -47,3 +47,10 @@ def _any_device(monkeypatch, request):
     devices._memory.clear()
     if request.node.fspath.basename != "test_devices.py":
         monkeypatch.setattr(devices, "verify", lambda user, token: True)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    """Each test starts with no calls counted against the paid routes."""
+    from harness import ratelimit
+    ratelimit._memory.clear()

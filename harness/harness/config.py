@@ -24,6 +24,9 @@ SIE_BASE_URL = _get("SIE_BASE_URL") or "https://api.superlinked.com"
 SENSO_API_KEY = _get("SENSO_API_KEY")
 SENSO_BASE_URL = _get("SENSO_BASE_URL")  # set from Senso's docs once we have access
 HARNESS_SECRET = _get("HARNESS_SECRET")
+# Calls per caller (by IP) per hour on the routes that spend money on Senso, SIE and web research.
+EVIDENCE_PER_HOUR = int(_get("EVIDENCE_PER_HOUR") or 60)
+SHOES_PER_HOUR = int(_get("SHOES_PER_HOUR") or 60)
 
 RERANK_MODEL = "Qwen/Qwen3-Reranker-4B"
 DECIDE_MODEL = "Qwen/Qwen3.8-27B-FP8"
