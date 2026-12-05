@@ -32,7 +32,7 @@ Decided: Evergreen takes the signals Athlytic shows (recovery, exertion, sleep, 
 - **Depends on / blocked by:** Nothing.
 
 ### 2. Readiness from HRV, resting heart rate and sleep — built 2026-11-28 (#39)
-- **Built:** `Guardrail/BodySignal.swift`, a `body` flag kind in `GuardrailFlag`/`GuardrailRule` and the harness (`guardrail.py`, `events.py`, `coach.py`), HRV in `HealthReader`/`HealthHistory`, `BodySignalTests`, `ReadinessFlowTests`. It shortens today's long run with a sentence; no score. The harness must be deployed before an app build that sends `body` flags.
+- **Built:** `Guardrail/BodySignal.swift`, a `body` flag kind in `GuardrailFlag`/`GuardrailRule` and the harness (`guardrail.py`, `events.py`, `coach.py`), HRV in `HealthReader`/`HealthHistory`, `BodySignalTests`, `ReadinessFlowTests`. It shortens today's long run with a sentence; no score.
 - **What:** Read `heartRateVariabilitySDNN`. Compare 7-day rolling HRV, resting heart rate and last night's sleep against the person's own 30–60 day baseline, combined with the morning "How do your legs feel?" answer. The output is a plan change plus a sentence: "Your resting heart rate is 6 above your usual and you slept 5h40, so I made today's run easy."
 - **Why:** Athlytic's core feature, turned into an action. Self-report stays the main signal: Saw et al. (BJSM 2016) found subjective measures tracked training response better than objective ones.
 - **Pros:** Resting heart rate and sleep are already read (`HealthReader.swift`); only HRV and the baseline math are new.
