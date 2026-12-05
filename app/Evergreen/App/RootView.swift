@@ -34,6 +34,9 @@ struct RootView: View {
             guard phase == .active else { return }
             model.noteAppOpened()
             Task { await model.refreshBuddy() }
+            // Back from Settings with notifications turned on: hide Today's
+            // notice and schedule the reminders they now allow.
+            Task { await model.refreshNotifications() }
             Task {
                 if model.persona.key.isReal { await model.refreshHealth() }
                 await model.tick()

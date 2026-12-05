@@ -5,6 +5,7 @@ import SwiftUI
 struct TodayView: View {
     @Environment(AppModel.self) private var model
     @State private var showYourData = false
+    @AppStorage(NotificationsNotice.dismissedKey) private var notificationsNoticeDismissed = false
 
     var body: some View {
         ScrollView {
@@ -46,6 +47,10 @@ struct TodayView: View {
                 TodayPlanSection()
                 if model.calendarAccess != .on {
                     CalendarOffNotice()
+                }
+                if NotificationsNotice.shows(access: model.notificationAccess, checked: model.notificationAccessChecked,
+                                             dismissed: notificationsNoticeDismissed) {
+                    NotificationsOffNotice { notificationsNoticeDismissed = true }
                 }
                 HStack(spacing: Theme.md) {
                     Group {
