@@ -44,8 +44,11 @@ final class AppModel {
     private(set) var identityVerified = UserDefaults.standard.bool(forKey: "identity_verified")
     /// Whether an Amplitude key was built in (app/Secrets.xcconfig).
     var amplitudeOn: Bool { amplitudeKey != nil }
-    /// Whether notifications are allowed, for onboarding and the demo controls.
+    /// Whether notifications are allowed, for onboarding, Today's notice and the demo controls.
     private(set) var notificationAccess: NotificationAccess = .notAsked
+    /// Set once the system has said what access the app has, so Today's
+    /// notice doesn't flash before the first answer.
+    private(set) var notificationAccessChecked = false
 
     // Copied out of SwiftData on every save, so views depend on this class
     // rather than on individual records. Without the copy, undoing a move
@@ -444,6 +447,7 @@ final class AppModel {
     func refreshNotifications() async {
         await notifier.refreshAccess()
         notificationAccess = notifier.access
+        notificationAccessChecked = true
         await scheduleNotifications()
     }
 

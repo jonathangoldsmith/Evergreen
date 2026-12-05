@@ -23,7 +23,7 @@
 Decided: Evergreen takes the signals Athlytic shows (recovery, exertion, sleep, trends, widgets) and turns them into plan changes explained in a sentence. No 0–100 score, ring or chart; trends stay as sentences (DESIGN.md "progress is a sentence"). Copy stays wellness wording: never "safe" or "prevents injury". Suggested order: 1 → 2 → 3 → 4 → 5.
 
 ### 1. iPhone widgets (lock screen + interactive home screen) — built 2026-11-27
-- **Built:** `app/EvergreenWidget/`, `app/WidgetShared/`, `Model/AppModel+Widget.swift`, `WidgetTests`. The buttons are the watch's answers (Make it / Keep, Fresh / Tired / Sore), not "Move it / Done". They are links that open Evergreen and go through `handleWatchAnswer`, not in-place App Intents, so the calendar, notifications and audit record stay on one code path. Lock Screen sizes are untested on screen.
+- **Built:** `app/EvergreenWidget/`, `app/WidgetShared/`, `Model/AppModel+Widget.swift`, `WidgetTests`. The buttons are the watch's answers (Make it / Keep, Fresh / Tired / Sore), not "Move it / Done". They are links that open Evergreen and go through `handleWatchAnswer`, not in-place App Intents, so the calendar, notifications and audit record stay on one code path. Both Lock Screen sizes checked on screen 2026-12-05 (iPhone simulator): real data, nothing cut off.
 - **What:** A phone widget extension. Lock screen (accessory families): text only, "Run 6:00 PM · 30 min easy" and "5/6 days in range", with VoiceOver labels. Home screen: today's workout with App Intent buttons ("Move it", "Done") that run the same actions as the Today card.
 - **Why:** Athlytic's widgets show a number; ours can act. Cheapest of the five, and it brings people back daily.
 - **Pros:** Reuses the watch widget's entry/provider pattern (`app/EvergreenWatchWidget/`).
@@ -50,7 +50,7 @@ Decided: Evergreen takes the signals Athlytic shows (recovery, exertion, sleep, 
 - **Depends on / blocked by:** Better with 2, works without it.
 
 ### 4. Sleep the agent defends — built 2026-11-30 (#41)
-- **Built:** `Guardrail/Bedtime.swift`, `Model/AppModel+Bedtime.swift`, a `.bedtime` `GuardrailNote` (the first dropped when a night has two), the Today line from 6 PM, `BedtimeTests`. For long or hard runs on a training calendar, or 60+ minute runs in Evergreen's own plan; at most one a night and two a week. The "after a short night" half is readiness (2). The banner is untested on screen: the simulator never granted notification permission.
+- **Built:** `Guardrail/Bedtime.swift`, `Model/AppModel+Bedtime.swift`, a `.bedtime` `GuardrailNote` (the first dropped when a night has two), the Today line from 6 PM, `BedtimeTests`. For long or hard runs on a training calendar, or 60+ minute runs in Evergreen's own plan; at most one a night and two a week. The "after a short night" half is readiness (2). The Lock Screen note checked on screen 2026-12-05. Notification permission had been skipped in onboarding, so Today now offers it again (`NotificationsOffNotice`).
 - **What:** The evening before a long-run or hard-workout morning, a bedtime nudge ("Lights out by 10:30 for tomorrow's long run"). After a short night, readiness (2) moves or eases the hard workout.
 - **Why:** Athlytic's Target Bedtime, applied as "make sure it happens". No separate sleep score.
 - **Pros:** Uses the existing notification scheduling and sleep reads.
