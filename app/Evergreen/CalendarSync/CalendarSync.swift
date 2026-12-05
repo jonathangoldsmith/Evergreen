@@ -285,7 +285,8 @@ private extension CalendarEntry {
             title: event.title ?? "",
             notes: event.notes ?? "",
             start: event.startDate,
-            end: event.endDate
+            end: event.endDate,
+            location: event.location ?? ""
         )
     }
 }
@@ -297,5 +298,6 @@ private extension EKEvent {
         notes = entry.notes
         startDate = entry.start
         endDate = entry.end
+        location = entry.location.isEmpty ? nil : entry.location
     }
 }

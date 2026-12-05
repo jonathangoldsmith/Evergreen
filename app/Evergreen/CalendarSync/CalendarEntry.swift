@@ -22,6 +22,9 @@ struct CalendarEntry: Equatable, Sendable {
     let notes: String
     let start: Date
     let end: Date
+    /// Where it happens when the agent moved it somewhere ("Demo Gym"), as the
+    /// event's location; empty for the usual place.
+    var location: String = ""
 
     /// One entry per plan item, keyed by the story day and the item's id. The
     /// story day is in the key because pinned plan ids repeat from day to day.
@@ -39,7 +42,8 @@ struct CalendarEntry: Equatable, Sendable {
                 title: titles[item.id] ?? title(for: item),
                 notes: [reasons[item.id], "Planned by Evergreen."].compactMap(\.self).joined(separator: "\n\n"),
                 start: item.slot.start,
-                end: item.slot.end
+                end: item.slot.end,
+                location: item.slot.place ?? ""
             )
         }
     }
