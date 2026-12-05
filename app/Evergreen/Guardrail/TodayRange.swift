@@ -31,6 +31,11 @@ struct TodayRange: Equatable, Sendable {
     /// week passes 1.3× the usual, and never less than the floor at typical
     /// effort. The ceiling is this in minutes at typical effort.
     var room: Double = 0
+    /// What the line aims at: today's planned workout, or the person's usual
+    /// session on a day with none, trimmed to the ceiling. The ceiling alone
+    /// is the whole week's room poured into one day ("10–120 min"), true but
+    /// no target; it stays for the brake and the range report.
+    var target: ClosedRange<Int> = 0...0
 
     static let maxRatio = 1.3
     static let lowRatio = 0.8
@@ -41,10 +46,14 @@ struct TodayRange: Equatable, Sendable {
     static let floorMinutes = 10
     /// Two weeks of history before there's a range.
     static let minimumHistoryDays = 14
+    /// The low end of the target, as a share of the high end.
+    static let targetLowShare = 0.75
 
     /// The range for `day`, from workouts before it. nil with under two weeks
-    /// of history or no usual week to compare with.
-    static func make(workouts: [Workout], on day: Date, planned: Bool, bodyOff: Bool, calendar: Calendar) -> TodayRange? {
+    /// of history or no usual week to compare with. `plannedMinutes` is the
+    /// longest workout planned that day, if any.
+    static func make(workouts: [Workout], on day: Date, planned: Bool, plannedMinutes: Double? = nil, bodyOff: Bool,
+                     calendar: Calendar) -> TodayRange? {
         let today = calendar.startOfDay(for: day)
         let past = workouts.filter { $0.start < today }
         guard let first = past.map(\.start).min(),
@@ -61,13 +70,22 @@ struct TodayRange: Equatable, Sendable {
         let ceiling = max(floor, Int((minutes / 5).rounded(.down)) * 5)
         let ratio = 1 + insights.loadChange
         let effort: Effort = bodyOff || ratio > easyRatio ? .easy : ratio < lowRatio ? .any : .usual
+        // Aim at today's workout, or the usual session; readiness off trims it like the ceiling.
+        let monthAgo = calendar.date(byAdding: .day, value: -28, to: today) ?? today
+        let month = past.filter { $0.start >= monthAgo }
+        let usualSession = month.isEmpty ? 0 : month.reduce(0) { $0 + $1.minutes } / Double(month.count)
+        var aim = plannedMinutes ?? usualSession
+        if bodyOff { aim *= readinessCut }
+        let high = max(floor, min(ceiling, Int((aim / 5).rounded(.down)) * 5))
+        let low = floor == 0 ? 0 : min(high, max(floor, Int((Double(high) * targetLowShare / 5).rounded()) * 5))
         return TodayRange(floor: floor, ceiling: ceiling, effort: effort, loadChange: insights.loadChange,
-                          room: max(room, Double(floor) * insights.typicalEffort))
+                          room: max(room, Double(floor) * insights.typicalEffort), target: low...high)
     }
 
-    /// "Today: 10–45 min, easy effort." / "Today: up to 45 min, your usual effort."
+    /// "Today: 35–45 min, easy effort." / "Today: up to 45 min, your usual effort."
     var line: String {
-        let minutes = floor == 0 ? "up to \(ceiling) min" : floor >= ceiling ? "\(ceiling) min" : "\(floor)–\(ceiling) min"
+        let (low, high) = (target.lowerBound, target.upperBound)
+        let minutes = low == 0 ? "up to \(high) min" : low >= high ? "\(high) min" : "\(low)–\(high) min"
         let effortWords = switch effort {
         case .easy: "easy effort"
         case .usual: "your usual effort"

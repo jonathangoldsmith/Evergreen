@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Today's range (TODOS item 3) as one sentence under the date: "Today:
-/// 10–45 min, easy effort." and why. Plain text, not a card (DESIGN.md:
+/// 35–45 min, easy effort." and why. Plain text, not a card (DESIGN.md:
 /// never make information a card; progress is a sentence, never a ring).
 struct TodayRangeLine: View {
     let range: TodayRange

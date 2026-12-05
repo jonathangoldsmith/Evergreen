@@ -20,8 +20,10 @@ struct TodayRangeTests {
         }
     }
 
-    static func range(_ workouts: [Workout], planned: Bool = true, bodyOff: Bool = false) -> TodayRange? {
-        TodayRange.make(workouts: workouts, on: Fixture.at(7), planned: planned, bodyOff: bodyOff, calendar: calendar)
+    static func range(_ workouts: [Workout], planned: Bool = true, plannedMinutes: Double? = nil,
+                      bodyOff: Bool = false) -> TodayRange? {
+        TodayRange.make(workouts: workouts, on: Fixture.at(7), planned: planned, plannedMinutes: plannedMinutes,
+                        bodyOff: bodyOff, calendar: calendar)
     }
 
     // MARK: Load
@@ -55,7 +57,9 @@ struct TodayRangeTests {
         #expect(range.floor == 10)
         #expect(range.ceiling == 155)
         #expect(range.effort == .usual)
-        #expect(range.line == "Today: 10–155 min, your usual effort.")
+        // The line aims at the usual 50-minute session, not the whole week's room.
+        #expect(range.target == 40...50)
+        #expect(range.line == "Today: 40–50 min, your usual effort.")
         #expect(range.reason == "Your 7-day training load is right at your 28-day load.")
     }
 
@@ -78,7 +82,29 @@ struct TodayRangeTests {
 
     @Test func aRestDayHasNoFloor() throws {
         let range = try #require(Self.range(Self.history(), planned: false))
-        #expect(range.line == "Today: up to 155 min, your usual effort.")
+        #expect(range.line == "Today: up to 50 min, your usual effort.")
+    }
+
+    @Test func itAimsAtTodaysPlannedWorkout() throws {
+        let range = try #require(Self.range(Self.history(), plannedMinutes: 100))
+        #expect(range.line == "Today: 75–100 min, your usual effort.")
+        #expect(range.ceiling == 155)
+    }
+
+    @Test func aPlannedWorkoutPastTheRoomIsTrimmedToIt() throws {
+        let range = try #require(Self.range(Self.history(), plannedMinutes: 200))
+        #expect(range.target == 115...155)
+    }
+
+    @Test func readinessOffTrimsTheTargetToo() throws {
+        // 60 planned × 0.8 = 48, down to 45.
+        let range = try #require(Self.range(Self.history(), plannedMinutes: 60, bodyOff: true))
+        #expect(range.line == "Today: 35–45 min, easy effort.")
+    }
+
+    @Test func aShortPlannedWalkKeepsTheFloor() throws {
+        let range = try #require(Self.range(Self.history(), plannedMinutes: 15))
+        #expect(range.line == "Today: 10–15 min, your usual effort.")
     }
 
     @Test func aWeekAlreadyOverLeavesTheFloor() throws {
@@ -137,6 +163,9 @@ struct TodayRangeTests {
         let range = try #require(model.todayRange)
         #expect(range.ceiling >= range.floor)
         #expect(range.line.hasPrefix("Today: "))
+        // A target for the day, not the week's whole room (it read "10–120 min").
+        #expect(range.target.upperBound <= range.ceiling)
+        #expect(range.target.upperBound - range.target.lowerBound <= range.target.upperBound / 4 + 5)
     }
 
     @Test func aRunTodayLongerThanTheRoomIsFlagged() throws {
