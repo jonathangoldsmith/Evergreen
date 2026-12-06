@@ -4,9 +4,34 @@
     {
       "name": "harness-sqlite",
       "runtimeExecutable": "uv",
-      "runtimeArgs": ["run", "--directory", "harness", "python", "scripts/local_sqlite.py", "--seed"],
+      "runtimeArgs": [
+        "run",
+        "--directory",
+        "harness",
+        "python",
+        "scripts/local_sqlite.py",
+        "--seed"
+      ],
       "port": 8000,
       "url": "http://127.0.0.1:8000"
+    },
+    {
+      "name": "website",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "--no-project",
+        "python",
+        "-m",
+        "http.server",
+        "4321",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "website"
+      ],
+      "port": 4321,
+      "url": "http://127.0.0.1:4321"
     }
   ]
 }
