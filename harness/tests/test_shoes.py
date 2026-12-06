@@ -96,7 +96,9 @@ def test_secret_enforced_when_set(monkeypatch, no_sie):
     c = TestClient(app)
     assert c.post("/shoes/recommend", json=body()).status_code == 401
     assert c.post("/shoes/recommend", json=body(), headers={"X-Harness-Secret": "s3cret-value"}).status_code == 200
-    assert c.post("/evidence", json={"purchaseKind": "shoes", "query": "x"}).status_code == 200
+    assert c.post("/evidence", json={"purchaseKind": "shoes", "query": "x"}).status_code == 401
+    assert c.post("/evidence", json={"purchaseKind": "shoes", "query": "x"},
+                  headers={"X-Harness-Secret": "s3cret-value"}).status_code == 200
 
 
 @pytest.mark.skipif(not sie.config.SIE_API_KEY, reason="no SIE key")

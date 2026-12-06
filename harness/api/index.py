@@ -7,19 +7,24 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 from fastapi import Depends, FastAPI, Header, HTTPException, Response
-from fastapi.responses import HTMLResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, RedirectResponse
 
-from harness import buddy, coach, config, devices, events, store
+from harness import buddy, coach, config, devices, events, ratelimit, store, waitlist
 from harness.clients import sie
 from harness.evidence import senso
 from harness.models import USER_ID, EvidenceRequest, EvidenceResponse, ShoesRequest, ShoesResponse
 from harness.recommend import shoes, workouts
 
 app = FastAPI(title="Evergreen harness", version="0.1.0")
+# Only the website's early-access form is called from a browser. No cookies or credentials:
+# every other route needs the shared secret or a device token, which a web page never has.
+app.add_middleware(CORSMiddleware, allow_origins=config.WEBSITE_ORIGINS, allow_methods=["POST"],
+                   allow_headers=["Content-Type"], max_age=86400)
 
 
 def require_secret(x_harness_secret: str = Header(default="")) -> None:
-    """Only enforced when HARNESS_SECRET is set. /evidence stays open: EvidenceClient sends no header."""
+    """Only enforced when HARNESS_SECRET is set."""
     if config.HARNESS_SECRET and not hmac.compare_digest(x_harness_secret, config.HARNESS_SECRET):
         raise HTTPException(status_code=401, detail="bad secret")
 
@@ -65,6 +70,39 @@ def health(response: Response) -> dict:
             "nimble": bool(__import__("os").environ.get("NIMBLE_API_KEY")), "database": store.enabled(),
             "secret": bool(config.HARNESS_SECRET),
             "persona": bool(__import__("os").environ.get("PERSONA_API_KEY")), "version": app.version}
+
+
+@app.get("/privacy", include_in_schema=False)
+def privacy() -> RedirectResponse:
+    """Open: the privacy policy is one page on the website (website/privacy.html), so this
+    URL, which App Store Connect may already have, sends people there."""
+    return RedirectResponse(config.PRIVACY_URL, status_code=308)
+
+
+class WaitlistRequest(BaseModel):
+    email: str = Field(max_length=320)
+    source: str = Field(default="hero", max_length=16)
+    website: str = Field(default="", max_length=200)   # a field people never see: only bots fill it
+
+
+@app.post("/waitlist", dependencies=[Depends(ratelimit.limit("waitlist", "WAITLIST_PER_HOUR"))])
+def waitlist_join(req: WaitlistRequest) -> dict:
+    """The website's early-access form. Open, capped per caller IP. A new and a repeated
+    address get the same answer; a bot that fills the hidden field gets it too, and nothing
+    is kept. 503 without a database and 502 on a failed write, so the page never claims a
+    sign-up it didn't keep."""
+    if req.website:
+        return {"ok": True}
+    email = waitlist.normalize(req.email)
+    if email is None:
+        raise HTTPException(status_code=422, detail="bad_email")
+    try:
+        waitlist.add(email, req.source)
+    except store.StoreUnavailable:
+        raise HTTPException(status_code=503, detail="no persistent store")
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"database: {type(exc).__name__}")
+    return {"ok": True}
 
 
 @app.post("/warm", dependencies=[Depends(require_secret)])
@@ -249,14 +287,15 @@ def verify_status(persona: str) -> dict:
     return gate.status(persona)
 
 
-@app.post("/evidence", response_model=EvidenceResponse)
+@app.post("/evidence", response_model=EvidenceResponse,
+          dependencies=[Depends(require_secret), Depends(ratelimit.limit("evidence", "EVIDENCE_PER_HOUR"))])
 def evidence(req: EvidenceRequest) -> EvidenceResponse:
     items, live = senso.search(req.purchaseKind, req.query)
     return EvidenceResponse(evidence=items, live=live)
 
 
 @app.post("/shoes/recommend", response_model=ShoesResponse, response_model_exclude_none=True,
-          dependencies=[Depends(require_secret)])
+          dependencies=[Depends(require_secret), Depends(ratelimit.limit("shoes", "SHOES_PER_HOUR"))])
 def shoes_recommend(req: ShoesRequest, authorization: str = Header(default="")) -> ShoesResponse:
     require_device_for(req.user, authorization)
     try:

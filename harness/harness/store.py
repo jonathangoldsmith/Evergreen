@@ -10,6 +10,8 @@ Tables (created on first use):
   user_history(user_id, updated_at, doc JSON)                  a real person's Apple Health history, latest copy
   guardrail_events(user_id, event_id, type, created_at, doc)  the brake's events from the phone (plan item 9)
   buddy_pairs, buddy_notes, buddy_redeem_failures, push_tokens  the accountability buddy (item 22)
+  rate_hits(bucket, caller, at)                                recent calls to the capped routes, by hashed IP (ratelimit.py)
+  waitlist(email, created_at, source)                          the website's early-access list (waitlist.py)
 For a real person, `persona` in recommendations and verifications holds their anonymous `usr_` id.
 Without DATABASE_URL, user history and verifications live in memory (lost on a cold start).
 """
@@ -65,6 +67,11 @@ DDL = [
     """CREATE TABLE IF NOT EXISTS push_tokens (
         user_id VARCHAR(80) NOT NULL, token VARCHAR(200) NOT NULL, environment VARCHAR(16) NOT NULL,
         updated_at TIMESTAMP(6) NOT NULL, PRIMARY KEY (user_id))""",
+    """CREATE TABLE IF NOT EXISTS rate_hits (
+        bucket VARCHAR(32) NOT NULL, caller VARCHAR(64) NOT NULL, at TIMESTAMP(6) NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS waitlist (
+        email VARCHAR(254) NOT NULL, created_at TIMESTAMP(6) NOT NULL, source VARCHAR(16) NOT NULL,
+        PRIMARY KEY (email))""",
 ]
 # Lookups that aren't by primary key. Separate from DDL, which lists only tables.
 INDEXES = [
@@ -74,6 +81,7 @@ INDEXES = [
     "CREATE INDEX IF NOT EXISTS coach_shares_user ON coach_shares (user_id)",
     "CREATE INDEX IF NOT EXISTS buddy_pairs_code ON buddy_pairs (code_hash)",
     "CREATE INDEX IF NOT EXISTS buddy_redeem_failures_user ON buddy_redeem_failures (user_id)",
+    "CREATE INDEX IF NOT EXISTS rate_hits_caller ON rate_hits (bucket, caller, at)",
 ]
 
 

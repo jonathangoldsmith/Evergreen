@@ -34,11 +34,13 @@
     <h1><span class="lead">Training that grows with you.</span> No goal required.</h1>
     <p>Most fitness apps start by asking what you’re training for. Evergreen starts with what you already do. It learns your normal from Apple Health and keeps your week near it, in both directions.</p>
     <p>Evergreen picks the workout that fits your body and the time you actually have, and tells you why. When a meeting lands on your run, it moves it. You just say yes.</p>
-    <form class="signup" data-signup>
+    <form class="signup" data-signup="hero">
       <label class="visually-hidden" for="email-hero">Email address</label>
-      <input id="email-hero" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+      <input id="email-hero" name="email" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required>
       <button class="button large" type="submit">Get early access</button>
+      <div class="hp" aria-hidden="true"><label>Leave this empty <input name="website" tabindex="-1" autocomplete="off"></label></div>
     </form>
+    <p class="signup-fine">Only to tell you when early access opens. <a href="privacy.html#early-access">Privacy</a></p>
     <p class="signup-note" role="status" aria-live="polite"></p>
   </section>
 
@@ -162,11 +164,13 @@
     <p class="built-on">Built on what you already do</p>
     <p class="sources">Apple Health · Apple Calendar</p>
     <h2 class="section-title">Your normal, kept.</h2>
-    <form class="signup" data-signup>
+    <form class="signup" data-signup="join">
       <label class="visually-hidden" for="email-join">Email address</label>
-      <input id="email-join" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+      <input id="email-join" name="email" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required>
       <button class="button large" type="submit">Get early access</button>
+      <div class="hp" aria-hidden="true"><label>Leave this empty <input name="website" tabindex="-1" autocomplete="off"></label></div>
     </form>
+    <p class="signup-fine">Only to tell you when early access opens. <a href="privacy.html#early-access">Privacy</a></p>
     <p class="signup-note" role="status" aria-live="polite"></p>
   </section>
 </main>
@@ -175,21 +179,46 @@
   <div class="wrap">
     <p>Evergreen is a wellness app. It is not medical advice.</p>
     <nav aria-label="Legal">
-      <a href="#">Privacy</a>
-      <a href="#">Terms</a>
+      <a href="privacy.html">Privacy</a>
+      <a href="terms.html">Terms</a>
     </nav>
   </div>
 </footer>
 
 <script>
-  // The early-access list has no backend yet. Say so plainly instead of pretending to save the address.
-  // TODO: post to the signup endpoint once there is one.
-  document.querySelectorAll("[data-signup]").forEach(function (form) {
-    form.addEventListener("submit", function (event) {
-      event.preventDefault();
-      form.nextElementSibling.textContent = "Early access isn’t open yet. Check back soon.";
+  // Early-access sign-up: posts to the harness (harness/api/index.py, POST /waitlist).
+  // The local preview posts to the local harness instead (.claude/launch.json, harness-sqlite).
+  (function () {
+    var local = location.hostname === "127.0.0.1" || location.hostname === "localhost";
+    var endpoint = (local ? "http://127.0.0.1:8000" : "https://api.evergreenwellness.app") + "/waitlist";
+    var messages = {
+      ok: "You’re on the list. We’ll email you when early access opens.",
+      422: "That email address doesn’t look right. Check it and try again.",
+      429: "Lots of sign-ups from your network just now. Try again in an hour.",
+      other: "We couldn’t save that just now. Try again in a minute."
+    };
+    document.querySelectorAll("[data-signup]").forEach(function (form) {
+      var note = form.closest("section").querySelector(".signup-note");
+      var button = form.querySelector("button");
+      form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        button.disabled = true;
+        note.textContent = "Saving…";
+        fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: form.email.value, source: form.dataset.signup, website: form.website.value })
+        }).then(function (response) {
+          note.textContent = response.ok ? messages.ok : (messages[response.status] || messages.other);
+          if (response.ok) form.reset();
+        }, function () {
+          note.textContent = messages.other;
+        }).then(function () {
+          button.disabled = false;
+        });
+      });
     });
-  });
+  })();
 </script>
 </body>
 </html>
