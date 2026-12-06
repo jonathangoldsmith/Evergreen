@@ -72,6 +72,7 @@ The phone keeps the memory and does every write (calendar, notifications, the pr
 |---|---|
 | [`app/`](app/) | The iOS app: SwiftUI + SwiftData, iOS 18+, Swift 6. Agent stand-in, calendar sync, slot defense, the shopping beat, notifications, the pine buddy. [README](app/README.md) |
 | [`harness/`](harness/) | The recommendation backend: shoe and workout recommenders, web research, Senso evidence, Postgres audit log. [README](harness/README.md) · [app integration](harness/INTEGRATION.md) |
+| [`website/`](website/) | The site at evergreenwellness.app: plain HTML and CSS, the early-access form (posts to the harness's `/waitlist`), the privacy policy and the terms. [README](website/README.md) |
 | [`memory-agent/`](memory-agent/) | The memory layer: facts from health snapshots and feedback, Amplitude events. Runs in iOS JavaScriptCore; Node for tests. [README](memory-agent/README.md) |
 | [`MockData/`](MockData/) | Synthetic Apple Health exports for three personas: Sam (inactive), Alex (moderate), Jordan (half-marathon training). The app demos Jordan. |
 | [`docs/designs/`](docs/designs/) | Design docs: the [main plan](docs/designs/evergreen-hackathon.md), the [shopping beat](docs/designs/evergreen-shopping-beat.md), the [recommendation harness](docs/designs/evergreen-recommendation-harness.md). |
@@ -111,6 +112,8 @@ PYTHONPATH=. uv run uvicorn api.index:app --port 8000
 | `DATABASE_URL` | Postgres (Neon, set by the Vercel integration): people's data, candidate store and audit log |
 | `HARNESS_SECRET` | Protects the paid routes (`X-Harness-Secret` header) |
 | `EVIDENCE_PER_HOUR`, `SHOES_PER_HOUR` | Calls per caller IP per hour on `/evidence` and `/shoes/recommend` before a 429 (default 60 each; optional) |
+| `WAITLIST_PER_HOUR`, `WEBSITE_ORIGINS` | Early-access sign-ups per caller IP per hour (default 10), and the comma-separated page origins allowed to post them (default the website and the local preview; optional) |
+| `PRIVACY_URL` | Where `GET /privacy` redirects (default `https://evergreenwellness.app/privacy`; optional) |
 | `PERSONA_API_KEY` | The 18+ age check before purchases (Persona Relay; a key with `privacy_pass.write` is enough, a `persona_sandbox_` key always passes). `PURCHASE_REQUIRES_AGE_CHECK=0` turns the gate off (optional) |
 
 Deployed at `https://api.evergreenwellness.app`. Deploy with `npx vercel deploy --prod --yes` from `harness/`.
@@ -130,7 +133,8 @@ npm install && npm test
 | Route | Secret | What it returns |
 |---|---|---|
 | `GET /health` | | Which services are configured |
-| `GET /privacy` | | The app's privacy policy (`harness/harness/privacy.html`), the URL for App Store Connect |
+| `GET /privacy` | | Redirects to the privacy policy on the website (`website/privacy.html`), so this URL works for App Store Connect too |
+| `POST /waitlist` | | The website's early-access form: keeps the email once. Capped per caller IP |
 | `POST /warm` | ✓ | Loads the SIE models and stored candidates. Run before a demo. |
 | `POST /shoes/recommend` | ✓ | Shoe condition + a `Purchase`: the pick, every option with why it lost, citations, photos, the age-check state (`identity`), `auditId` |
 | `POST /workouts/recommend` | ✓ | The next 7 days as calendar-ready actions, with reasons, citations, optional suggestions, `auditId` |

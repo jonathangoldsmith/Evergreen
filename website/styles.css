@@ -52,7 +52,10 @@ h1, h2, h3, p { margin: 0; }
 .hero p { max-width: 36em; margin: 0 auto 16px; font-size: 20px; color: var(--muted); }
 .signup { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 480px; margin: 32px auto 0; }
 .signup input { flex: 1 1 220px; min-height: 52px; padding: 0 16px; border: 1px solid var(--rule); border-radius: 12px; background: var(--card); color: var(--text); font: 16px var(--ui); }
-.signup-note { margin-top: 12px; font-size: 13px; color: var(--muted); min-height: 20px; }
+p.signup-fine { margin-top: 12px; font-size: 13px; color: var(--muted); }
+p.signup-note { margin-top: 4px; font-size: 15px; min-height: 22px; }
+.signup .button:disabled { cursor: progress; filter: none; opacity: .7; }
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 
 /* Swap and nudge panels */
 .panels { display: flex; flex-wrap: wrap; gap: 24px; padding-block: 32px 96px; }
@@ -108,3 +111,17 @@ h1, h2, h3, p { margin: 0; }
   .site-header nav .text-link { display: none; }
 }
 .agent-card .actions .button { cursor: default; filter: none; }
+
+/* Privacy and Terms: one reading column, like the coach page */
+.legal { max-width: 680px; margin: 0 auto; padding: 32px 24px 96px; }
+.legal h1 { font: 600 clamp(36px, 5vw, 52px)/1.05 var(--display); letter-spacing: -0.02em; }
+.legal .date { color: var(--muted); margin: 8px 0 32px; }
+.legal h2 { font-size: 22px; line-height: 1.25; margin: 48px 0 12px; }
+.legal p + p { margin-top: 12px; }
+.legal ul { padding-left: 1.2em; margin: 12px 0 0; }
+.legal li { margin: 8px 0; }
+.legal a { color: var(--accent); }
+.legal code { font-size: 15px; }
+.legal .short { background: var(--card); border: 1px solid var(--rule); border-radius: 20px; padding: 4px 24px 16px; }
+.legal .short h2 { margin-top: 24px; }
+.site-footer nav a[aria-current="page"] { color: var(--text); }

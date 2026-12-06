@@ -7,15 +7,20 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 from fastapi import Depends, FastAPI, Header, HTTPException, Response
-from fastapi.responses import HTMLResponse
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, RedirectResponse
 
-from harness import buddy, coach, config, devices, events, ratelimit, store
+from harness import buddy, coach, config, devices, events, ratelimit, store, waitlist
 from harness.clients import sie
 from harness.evidence import senso
 from harness.models import USER_ID, EvidenceRequest, EvidenceResponse, ShoesRequest, ShoesResponse
 from harness.recommend import shoes, workouts
 
 app = FastAPI(title="Evergreen harness", version="0.1.0")
+# Only the website's early-access form is called from a browser. No cookies or credentials:
+# every other route needs the shared secret or a device token, which a web page never has.
+app.add_middleware(CORSMiddleware, allow_origins=config.WEBSITE_ORIGINS, allow_methods=["POST"],
+                   allow_headers=["Content-Type"], max_age=86400)
 
 
 def require_secret(x_harness_secret: str = Header(default="")) -> None:
@@ -67,13 +72,37 @@ def health(response: Response) -> dict:
             "persona": bool(__import__("os").environ.get("PERSONA_API_KEY")), "version": app.version}
 
 
-_PRIVACY = (__import__("pathlib").Path(__file__).resolve().parents[1] / "harness" / "privacy.html").read_text()
+@app.get("/privacy", include_in_schema=False)
+def privacy() -> RedirectResponse:
+    """Open: the privacy policy is one page on the website (website/privacy.html), so this
+    URL, which App Store Connect may already have, sends people there."""
+    return RedirectResponse(config.PRIVACY_URL, status_code=308)
 
 
-@app.get("/privacy", response_class=HTMLResponse)
-def privacy() -> HTMLResponse:
-    """Open: the app's privacy policy, the URL App Store Connect asks for."""
-    return HTMLResponse(_PRIVACY, headers={"Cache-Control": "public, max-age=3600"})
+class WaitlistRequest(BaseModel):
+    email: str = Field(max_length=320)
+    source: str = Field(default="hero", max_length=16)
+    website: str = Field(default="", max_length=200)   # a field people never see: only bots fill it
+
+
+@app.post("/waitlist", dependencies=[Depends(ratelimit.limit("waitlist", "WAITLIST_PER_HOUR"))])
+def waitlist_join(req: WaitlistRequest) -> dict:
+    """The website's early-access form. Open, capped per caller IP. A new and a repeated
+    address get the same answer; a bot that fills the hidden field gets it too, and nothing
+    is kept. 503 without a database and 502 on a failed write, so the page never claims a
+    sign-up it didn't keep."""
+    if req.website:
+        return {"ok": True}
+    email = waitlist.normalize(req.email)
+    if email is None:
+        raise HTTPException(status_code=422, detail="bad_email")
+    try:
+        waitlist.add(email, req.source)
+    except store.StoreUnavailable:
+        raise HTTPException(status_code=503, detail="no persistent store")
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"database: {type(exc).__name__}")
+    return {"ok": True}
 
 
 @app.post("/warm", dependencies=[Depends(require_secret)])

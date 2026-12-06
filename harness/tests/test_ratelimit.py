@@ -78,8 +78,7 @@ def test_old_calls_age_out():
     assert ratelimit.hit("t", "who", 1, window_s=0)
 
 
-def test_privacy_policy_is_served_openly(monkeypatch):
+def test_privacy_policy_url_sends_people_to_the_website(monkeypatch):
     monkeypatch.setattr(config, "HARNESS_SECRET", "s")
-    r = client.get("/privacy")
-    assert r.status_code == 200 and "text/html" in r.headers["content-type"]
-    assert "Evergreen privacy policy" in r.text and "Your data" in r.text
+    r = client.get("/privacy", follow_redirects=False)
+    assert r.status_code == 308 and r.headers["location"] == "https://evergreenwellness.app/privacy"

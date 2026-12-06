@@ -10,7 +10,8 @@ Tables (created on first use):
   user_history(user_id, updated_at, doc JSON)                  a real person's Apple Health history, latest copy
   guardrail_events(user_id, event_id, type, created_at, doc)  the brake's events from the phone (plan item 9)
   buddy_pairs, buddy_notes, buddy_redeem_failures, push_tokens  the accountability buddy (item 22)
-  rate_hits(bucket, caller, at)                                recent calls to the paid routes, by hashed IP (ratelimit.py)
+  rate_hits(bucket, caller, at)                                recent calls to the capped routes, by hashed IP (ratelimit.py)
+  waitlist(email, created_at, source)                          the website's early-access list (waitlist.py)
 For a real person, `persona` in recommendations and verifications holds their anonymous `usr_` id.
 Without DATABASE_URL, user history and verifications live in memory (lost on a cold start).
 """
@@ -68,6 +69,9 @@ DDL = [
         updated_at TIMESTAMP(6) NOT NULL, PRIMARY KEY (user_id))""",
     """CREATE TABLE IF NOT EXISTS rate_hits (
         bucket VARCHAR(32) NOT NULL, caller VARCHAR(64) NOT NULL, at TIMESTAMP(6) NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS waitlist (
+        email VARCHAR(254) NOT NULL, created_at TIMESTAMP(6) NOT NULL, source VARCHAR(16) NOT NULL,
+        PRIMARY KEY (email))""",
 ]
 # Lookups that aren't by primary key. Separate from DDL, which lists only tables.
 INDEXES = [
