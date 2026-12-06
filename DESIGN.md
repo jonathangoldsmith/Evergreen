@@ -70,8 +70,8 @@ components:
 
 ## Overview
 
-**Creative North Star:** Training that grows with you. Evergreen is an encouraging coach that shows its reasoning: every workout says why it was picked, from Apple Health data (runs, heart rate, training load) and the open time on the calendar ("Easy pace. Your training load is up 18%, so this one stays light."). Shopping is an occasional, helpful extra that protects training, and it always asks first. Its work is recognizable at a glance because it alone gets the accent and the display face.
-**Product context:** native iOS personal fitness agent that keeps training in each person's range, in both directions: for committed runners on a plan (Runna, a coach) it offers a shorter run before a big jump from their recent longest (the brake); for newcomers drifting under their normal it books a short comeback (the push). It started at the Personal Agents Hackathon (2026-11-20); peers are Runna, Google Health Coach, Apple Workout Buddy, WHOOP and Oura. The range plan is docs/designs/evergreen-training-range.md.
+**Creative North Star:** Training that grows with you. No goal required: Evergreen starts from what the person already does, not from a race, a plan or a target. It is an encouraging coach that shows its reasoning: every workout says why it was picked, from Apple Health data (runs, heart rate, training load) and the open time on the calendar ("Easy pace. Your training load is up 18%, so this one stays light."). Shopping is an occasional, helpful extra that protects training, and it always asks first. Its work is recognizable at a glance because it alone gets the accent and the display face.
+**Product context:** native iOS personal fitness agent for people without a goal: no race, no plan, no target. It learns each person's normal from what they already do and keeps their week near it, in both directions: after a big week it offers a lower-intensity workout from their own routine (yoga, a swim, an easy ride) in the same slot (the swap); when they drift under their normal it books a short comeback with something they already like (the push, called "the nudge" on the website). Goals stay optional: for someone who does follow a plan (Runna, a coach), it still offers a shorter run before a big jump from their recent longest (the brake), but marketing never leads with plans or races. It started at the Personal Agents Hackathon (2026-11-20); peers are Runna, Google Health Coach, Apple Workout Buddy, WHOOP and Oura. The range plan is docs/designs/evergreen-training-range.md.
 **Mode per surface:** Operate for every screen (onboarding, Today).
 **Reference sites:** Oura's 2025 "Today" redesign (one daily focus), WHOOP's one-screen home, Gentler Streak (Apple Design Award 2024, humane fitness).
 **Key characteristics:**
@@ -107,7 +107,7 @@ Only the agent card is elevated: 0 2px 8px at 6% ink in light mode; a 1px rule i
 
 ## Components
 
-- **Agent card:** verb (General Sans, accent) · struck-through before → after · one-line reason · one muted line (what it keeps, or the terms) · Undo + Pick another time, or the ask's primary + Not now. VoiceOver reads it as one sentence. The swap uses it: "Make tomorrow's run 12 km?" · ~~18 km~~ → 12 km · why · "Runna will still say 18 km." · Make it 12 km + Keep 18 km.
+- **Agent card:** verb (General Sans, accent) · struck-through before → after · one-line reason · one muted line (what it keeps, or the terms) · Undo + Pick another time, or the ask's primary + Not now. VoiceOver reads it as one sentence. The swap uses it: "Swap tonight's run for yoga?" · ~~Run, 5 km~~ → Yoga flow, 45 min · why ("Your training load is up 24% on your usual week.") · "A flow you did 6 times last month." · Swap to yoga + Keep the run. With a plan connected, the brake uses the same card: "Make tomorrow's run 12 km?" · ~~18 km~~ → 12 km · why · "Runna will still say 18 km." · Make it 12 km + Keep 18 km.
 - **Question card:** the same card for questions the person answers (morning check, pain check-in): an SF Pro `.headline` in `{colors.text}` and ghost answer buttons (Fresh / Tired / Sore, No / A little / Yes). Three-button rows stack vertically at accessibility sizes.
 - **Plan row:** day (with a "Moved" badge when the agent moved it) · activity and length · time on the right. No radius, 1px rules between.
 - **Buttons:** primary = solid accent, ghost = 1px rule; at least 44pt tall; focus ring is 2px accent.
@@ -124,6 +124,8 @@ Only the agent card is elevated: 0 2px 8px at 6% ink in light mode; a 1px rule i
 - Do stack Today's cards in urgency order; never nest a card inside a card, and never make information a card.
 - Don't say "safe", "prevents injury", "lowers your risk" or "injury-proof" anywhere: app, notifications, coach page, App Store or marketing.
 - Don't put neon accents or glowing edges on dark surfaces.
+- Do lead with what the person already does. Goals, plans and races are optional: never the first question in onboarding, a headline or the hero of a marketing page.
+- Do suggest gentler or comeback workouts from the person's own history ("a flow you did 6 times last month"), not a new routine.
 
 ## Watch
 
@@ -131,7 +133,7 @@ System font and the dark palette (`{colors.dark-surface}`, `{colors.dark-text}`,
 
 ## Coach page
 
-One reading column of about 640 px (full width with 16 px margins on a phone); the light and dark tokens as CSS variables chosen by `prefers-color-scheme`; General Sans only for the runner's name; system body text at 17 px or larger at 4.5:1; no cards, swaps are a plain list between `{colors.rule}` lines; a themed focus ring; plain HTML, except one small script in the link's opening page that reads the token from after the # (so it never reaches server logs); without JavaScript, that page asks to turn it on, and old `/coach/<token>` links still open without it.
+The person shares it with anyone they choose (a friend, a partner, a trainer); the website calls it "Share your week". No likes, ranking or comparison. One reading column of about 640 px (full width with 16 px margins on a phone); the light and dark tokens as CSS variables chosen by `prefers-color-scheme`; General Sans only for the runner's name; system body text at 17 px or larger at 4.5:1; no cards, swaps are a plain list between `{colors.rule}` lines; a themed focus ring; plain HTML, except one small script in the link's opening page that reads the token from after the # (so it never reaches server logs); without JavaScript, that page asks to turn it on, and old `/coach/<token>` links still open without it.
 
 ## Motion
 
@@ -157,3 +159,4 @@ One reading column of about 640 px (full width with 16 px margins on a phone); t
 | 2026-11-22 | Question card, Watch and Coach page | Design review decisions 14 and 15: questions reuse the card with SF Pro and ghost buttons; the watch and the coach page reuse these tokens |
 | 2026-11-24 | Overview for the range product; wellness wording | Design review decision 20 and business notes BN3: the product keeps training in range; copy never makes a safety claim |
 | 2026-11-26 | Coach link opens with one script | Range plan task T3, founder's answer: the token moves after the # to stay out of request logs, which needs a few lines of JavaScript; the page it opens stays plain HTML |
+| 2026-12-05 | No goal required | Founder's direction while reviewing the website mockups: Evergreen is for people without a goal. It learns their normal and keeps the week near it with a gentler swap from their own routine after a big week and a comeback when they've been quiet. The plan brake stays for those who have one but is never the lead; the coach page becomes sharing with anyone |
