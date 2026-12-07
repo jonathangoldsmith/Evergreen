@@ -38,3 +38,5 @@ UI, flag code that doesn't match DESIGN.md.
 
 ## Running tests
 Run the iOS tests with the command in app/README.md under "Tests". It has per-test time limits and a 20-minute cap, so a stuck test fails instead of hanging the session. Don't drop those flags. Use `gtimeout` from /opt/homebrew/bin, not the Intel copy in /usr/local/bin, which won't run on this Mac.
+
+Run the website's browser tests with `uv run --directory website/tests pytest -q` (website/README.md, "Tests"). They need Google Chrome installed.

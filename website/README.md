@@ -8,11 +8,55 @@ The site at **https://evergreenwellness.app**: plain HTML and CSS, no build step
 | `privacy.html` | The privacy policy for the app, the planner server and this site. The harness's `GET /privacy` redirects here, so App Store Connect can use either URL |
 | `terms.html` | The terms of use |
 | `styles.css`, `images/` | Shared styles and the pine buddy |
+| `clips/` | The four demo clips on the homepage, each with a poster image |
+| `tests/` | Browser tests for the carousel (not deployed) |
 | `vercel.json` | Clean URLs (`/privacy` serves `privacy.html`) and `www` → `evergreenwellness.app` |
 
 ## The early-access form
 
 The form posts `{email, source, website}` to the harness's `POST /waitlist` (`https://api.evergreenwellness.app`), which keeps the address in Neon's `waitlist` table; see [harness/README.md](../harness/README.md). `website` is a hidden field only bots fill. The harness accepts the post only from the origins in `WEBSITE_ORIGINS`: the site, `www`, and the local preview.
+
+## Demo clips
+
+The carousel under the hero plays four 8-second recordings of the app (`clips/*.mp4`, 660 × 1434, no sound). Only the current clip plays, and only while the carousel is on screen; with Reduce Motion nothing plays until someone presses Play. The script is at the bottom of `index.html`.
+
+| Clip | Demo beat | Then |
+|---|---|---|
+| `move` | A meeting moves a workout | wait for the notification |
+| `swap` | A rough night before a long run | tap Make it 80 min |
+| `nudge` | A missed walk books a comeback | Pick another time → 7:30 PM |
+| `asks` | Shoes near 400 miles | tap Not now |
+
+To record one again:
+
+1. Build the Evergreen scheme for an iPhone Pro Max simulator and launch it. Without `app/Secrets.xcconfig` the shoe pick is the stand-in's "Pacer 9", so no real brand is on screen.
+2. Set a clean status bar:
+   ```sh
+   xcrun simctl status_bar booted override --time "9:41" --batteryState discharging --batteryLevel 100 --wifiBars 3 --cellularMode active --cellularBars 4
+   ```
+3. For `swap`, run the beat once, then rename its "Runna (demo)" calendar in the Calendar app (the clips use "Run club").
+4. Open the demo sheet, then hide the demo button behind it. The app's settings are in its own container, so write there:
+   ```sh
+   xcrun simctl spawn booted defaults write "$(xcrun simctl get_app_container booted com.evergreentraining.app data)/Library/Preferences/com.evergreentraining.app" demo_controls -bool NO
+   ```
+5. Start `xcrun simctl io booted recordVideo --codec=h264 clip.mov`, tap the beat, and stop with Ctrl-C.
+6. Cut and encode it, then make the poster. `fps` comes first because the simulator writes no frames while the screen is still, so a plain `-ss` skips ahead:
+   ```sh
+   ffmpeg -i clip.mov -an -vf "fps=30,trim=start=<seconds>:duration=8,setpts=PTS-STARTPTS,scale=660:1434:flags=lanczos" -c:v libx264 -crf 25 -preset slow -pix_fmt yuv420p -movflags +faststart clips/<name>.mp4
+   ffmpeg -i clips/<name>.mp4 -frames:v 1 -vf "scale=500:-2" -q:v 5 clips/<name>.jpg
+   ```
+
+From Sunday 6 PM to Tuesday night Today shows the weekly pain check-in. The current clips were recorded on a Monday with it answered, so each has a "Thanks. See you next week." line; record Wednesday to Saturday to avoid it.
+
+## Tests
+
+`tests/` holds browser tests (pytest and Playwright) for the homepage carousel: which clip plays, the arrows, Pause, the end of a clip, off screen, Reduce Motion, phone width, and the page without JavaScript. They serve this folder on a free local port and drive the Google Chrome installed on the machine, because Playwright's own Chromium can't play the H.264 clips. Nothing outside 127.0.0.1 is fetched.
+
+```sh
+uv run --directory website/tests pytest -q
+```
+
+CI runs them on every pull request (the Website job in `.github/workflows/tests.yml`). `tests` is in `.vercelignore`, so they aren't uploaded with the site.
 
 ## Preview
 
