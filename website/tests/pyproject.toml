@@ -1,0 +1,16 @@
+[project]
+name = "evergreen-website-tests"
+version = "0.1.0"
+description = "Browser tests for the Evergreen website: the real pages, opened in Chrome."
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8", "pytest-playwright>=0.7"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+# The system's Chrome, not Playwright's own Chromium build: the clips are H.264.
+addopts = "--browser chromium --browser-channel chrome"

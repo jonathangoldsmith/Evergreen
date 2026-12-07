@@ -1,6 +1,7 @@
 # Tests on every pull request and on main (range plan task T10).
 # The harness's pytest suite and the app's Swift tests, which share
-# contract/fixtures/guardrail.json so the brake's rule can't drift.
+# contract/fixtures/guardrail.json so the brake's rule can't drift,
+# and the website's browser tests.
 name: Tests
 
 on:
@@ -25,6 +26,22 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
+      - run: uv run --frozen pytest -q
+
+  website:
+    name: Website (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: website/tests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      # The tests drive the runner's own Google Chrome (the clips are H.264,
+      # which Playwright's Chromium build can't play), so no browser download.
       - run: uv run --frozen pytest -q
 
   app:

@@ -44,6 +44,61 @@
     <p class="signup-note" role="status" aria-live="polite"></p>
   </section>
 
+  <!-- Four clips recorded from the app, each in its own phone; only the current one plays. -->
+  <section id="see" class="demo" aria-labelledby="see-title">
+    <div class="wrap demo-head">
+      <h2 id="see-title" class="section-title">See a week with Evergreen.</h2>
+      <p class="intro">Four short clips from the app. About 30 seconds in all, no sound.</p>
+    </div>
+    <ol class="reel">
+      <li class="clip" aria-current="true">
+        <div class="phone">
+          <video src="clips/move.mp4" poster="clips/move.jpg" width="660" height="1434" muted playsinline controls preload="metadata"
+            aria-label="Screen recording: Evergreen has moved Monday’s run from 6:00 PM to 6:45 PM because a meeting landed on it, and a notification says so."></video>
+        </div>
+        <span class="clip-bar" aria-hidden="true"><span></span></span>
+        <h3 class="clip-title">A meeting lands on your run</h3>
+        <p class="clip-text">Evergreen moves it to your next open time and tells you why.</p>
+      </li>
+      <li class="clip">
+        <div class="phone">
+          <video src="clips/swap.mp4" poster="clips/swap.jpg" width="660" height="1434" muted playsinline controls preload="none"
+            aria-label="Screen recording: after a short night and a raised resting heart rate, Evergreen asks to make today’s 100-minute run 80 minutes. One tap changes it."></video>
+        </div>
+        <span class="clip-bar" aria-hidden="true"><span></span></span>
+        <h3 class="clip-title">After a rough night</h3>
+        <p class="clip-text">It suggests a shorter run and gives the reason. One tap changes it.</p>
+      </li>
+      <li class="clip">
+        <div class="phone">
+          <video src="clips/nudge.mp4" poster="clips/nudge.jpg" width="660" height="1434" muted playsinline controls preload="none"
+            aria-label="Screen recording: after a missed walk, Evergreen has booked a 15-minute walk for 6:30 PM. The person picks 7:30 PM instead."></video>
+        </div>
+        <span class="clip-bar" aria-hidden="true"><span></span></span>
+        <h3 class="clip-title">After a missed workout</h3>
+        <p class="clip-text">It books a short comeback, and you can pick another time.</p>
+      </li>
+      <li class="clip">
+        <div class="phone">
+          <video src="clips/asks.mp4" poster="clips/asks.jpg" width="660" height="1434" muted playsinline controls preload="none"
+            aria-label="Screen recording: Evergreen asks about ordering new running shoes. The person taps Not now, and the card goes away."></video>
+        </div>
+        <span class="clip-bar" aria-hidden="true"><span></span></span>
+        <h3 class="clip-title">Something to buy</h3>
+        <p class="clip-text">It asks first. Say not now, and nothing is bought.</p>
+      </li>
+    </ol>
+    <div class="wrap reel-controls" hidden>
+      <button class="button ghost" type="button" data-step="-1" aria-label="Previous clip">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5"/></svg>
+      </button>
+      <button class="button ghost reel-toggle" type="button">Pause</button>
+      <button class="button ghost" type="button" data-step="1" aria-label="Next clip">
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5"/></svg>
+      </button>
+    </div>
+  </section>
+
   <section class="wrap panels" aria-label="Two ways Evergreen keeps your week in range">
     <article class="panel">
       <p class="label">THE SWAP</p>
@@ -218,6 +273,118 @@
         });
       });
     });
+  })();
+</script>
+<script>
+  // The demo-clip carousel. Each clip has its own phone; only the current
+  // one plays, and only while the carousel is on screen. When a clip ends the
+  // next one takes over. Swiping, the arrows or a tap on a phone pick a clip.
+  // With Reduce Motion nothing plays or moves until someone asks.
+  (function () {
+    var section = document.getElementById("see");
+    var reel = section.querySelector(".reel");
+    var clips = Array.prototype.slice.call(reel.querySelectorAll(".clip"));
+    var videos = clips.map(function (clip) { return clip.querySelector("video"); });
+    var controls = section.querySelector(".reel-controls");
+    var toggle = controls.querySelector(".reel-toggle");
+    var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var current = 0;
+    var onScreen = false;
+    var paused = reduce;   // what the person asked for, not the video's own state
+    var settleUntil = 0;   // while the carousel scrolls itself, its position doesn't pick the clip
+    var ticking = false;
+    var queued = false;
+
+    function bar(index) { return clips[index].querySelector(".clip-bar span"); }
+    function play() { var started = videos[current].play(); if (started) started.catch(function () {}); }
+    function label() { toggle.textContent = paused ? "Play" : "Pause"; }
+
+    function show(index, scroll) {
+      if (index !== current) {
+        videos[current].pause();
+        videos[current].currentTime = 0;
+        bar(current).style.transform = "";
+        clips[current].removeAttribute("aria-current");
+        current = index;
+        clips[current].setAttribute("aria-current", "true");
+      }
+      if (scroll) {
+        settleUntil = Date.now() + 1000;
+        // Scroll the row only, never the page
+        reel.scrollTo({ left: clips[current].offsetLeft - (reel.clientWidth - clips[current].offsetWidth) / 2, behavior: reduce ? "auto" : "smooth" });
+      }
+      if (onScreen && !paused) play();
+    }
+    function nearest() {
+      var middle = reel.scrollLeft + reel.clientWidth / 2;
+      var best = 0;
+      var gap = Infinity;
+      clips.forEach(function (clip, index) {
+        var distance = Math.abs(clip.offsetLeft + clip.offsetWidth / 2 - middle);
+        if (distance < gap) { gap = distance; best = index; }
+      });
+      return best;
+    }
+    // After a swipe: keep the current clip while most of it is still in view, else take the one nearest the middle
+    function follow() {
+      var left = clips[current].offsetLeft - reel.scrollLeft;
+      var width = clips[current].offsetWidth;
+      var inView = Math.min(left + width, reel.clientWidth) - Math.max(left, 0);
+      if (inView < width * 0.6) show(nearest(), false);
+    }
+    function progress() {
+      ticking = false;
+      var video = videos[current];
+      if (video.duration) bar(current).style.transform = "scaleX(" + Math.min(1, video.currentTime / video.duration) + ")";
+      if (!video.paused && !ticking) { ticking = true; requestAnimationFrame(progress); }
+    }
+    function flip() {
+      paused = !paused;
+      if (paused) videos[current].pause(); else play();
+      label();
+    }
+
+    section.classList.add("is-live");
+    controls.hidden = false;
+    label();
+
+    videos.forEach(function (video, index) {
+      video.controls = false; // the native controls are only for when this script doesn't run
+      video.addEventListener("play", function () { if (!ticking) { ticking = true; requestAnimationFrame(progress); } });
+      video.addEventListener("ended", function () {
+        if (index !== current) return;
+        if (reduce) { paused = true; label(); return; }
+        show((current + 1) % clips.length, true);
+      });
+      video.addEventListener("click", function () {
+        if (index === current) { flip(); return; }
+        paused = false;
+        label();
+        show(index, true);
+        play();
+      });
+    });
+    Array.prototype.forEach.call(controls.querySelectorAll("[data-step]"), function (button) {
+      button.addEventListener("click", function () {
+        show((current + Number(button.dataset.step) + clips.length) % clips.length, true);
+      });
+    });
+    toggle.addEventListener("click", flip);
+
+    reel.addEventListener("scroll", function () {
+      if (queued || Date.now() < settleUntil) return;
+      queued = true;
+      requestAnimationFrame(function () { queued = false; follow(); });
+    });
+    reel.addEventListener("scrollend", function () {
+      settleUntil = 0;
+      follow();
+    });
+
+    new IntersectionObserver(function (entries) {
+      onScreen = entries[0].isIntersecting;
+      if (onScreen && !paused) play(); else videos[current].pause();
+    }, { threshold: 0.4 }).observe(reel);
   })();
 </script>
 </body>
