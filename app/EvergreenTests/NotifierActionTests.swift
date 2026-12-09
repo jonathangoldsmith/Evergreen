@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 import Testing
+import UserNotifications
 @testable import Evergreen
 
 /// Lock Screen buttons (plan items 7 and 17, task E7): each records exactly
@@ -15,7 +16,12 @@ struct NotifierActionTests {
     static func model() throws -> AppModel {
         let container = try Storage.open(at: StorageTests.tempStore())
         containers.append(container)
-        let model = AppModel(context: container.mainContext)
+        // Off the real notification center: a just-booted simulator can take over
+        // a minute to answer its first question, longer than a test may run.
+        // Never asked, as on a new simulator, so nothing is scheduled.
+        let center = NotifierTests.FakeCenter()
+        center.status = .notDetermined
+        let model = AppModel(context: container.mainContext, notifier: Notifier(center: center))
         // Off the real calendar, so the runs a test sets aren't replaced on save.
         model.calendarSync.accessForTesting = .notAsked
         return model
