@@ -16,6 +16,10 @@ Evergreen should get better for each person as they use it. Step 1 closes one lo
 - D7 (2026-12-08): one half-height change sheet with the follow-up inside it.
 - D8 (2026-12-08): intensity is a word on the row; the sentence lives in the sheet and the preview.
 - D9 (2026-12-08): the founder asked for three more things: a "stop doing this" row in the sheet for a workout changed by learning, DESIGN.md updated in the same change, and a second opinion on the plan.
+- D10 (2026-12-08, after the second opinion): "Usually" teaches the time the person picked, and one answer is enough. The answer's line keeps the picked time, and `memory-agent/src/memory/usual-times.mjs` holds the rule. This replaces the standing-entry rule in changes 1 and 10 and in "Rules and numbers", which are not yet rewritten.
+- D11 (2026-12-08): a learned change shows on the row only (badge and reason), with "Put it back" in the change sheet. It never takes over Today's card. This replaces the card in D6.
+- D12 (2026-12-08): the harness's copy of the rule and the shared fixture stay. The app does not send its memory in Part 1; change 9 moves to Part 2.
+- Build status (2026-12-08): Part 1 is built across the memory layer, the harness and the app. Tests: memory 520 of 520, harness 210 passed and 1 skipped, iOS 325 of 326. The one iOS failure, `refreshingAccessMarksItChecked()` in `NotificationsNoticeTests`, also times out on `main` without these changes. Checked in the simulator: the change sheet, the question, the confirmation, the learned move on its row, "Put it back" and "Stop moving". Not checked on screen: the Your data list, accessibility text sizes, dark mode. Parts 2 and 3 are not started.
 
 ## What exists today (checked 2026-12-07)
 
@@ -60,17 +64,18 @@ Evergreen should get better for each person as they use it. Step 1 closes one lo
 
 ## Changes, in three stacked parts
 
-### Part 1: the timing loop
-1. `memory-agent/src/phone/entry.mjs`: a seventh global, `memoryDraft({ root, user, plan, busy, now, timeZone })`. It reads the standing entries and runs `buildCalendarDraft`, and returns only rows changed by a preference (calendar conflicts stay with the app's own slot defense). Any failure returns `{ ok: false, error }`.
-2. `memoryTap` accepts the HealthKit `activityType` and maps it to the memory's activity word inside the bundle, so the list lives in one file.
-3. Rebuild `app/Evergreen/Resources/Memory/memory-phone.js`. Docs: `docs/PHONE.md`, `docs/PREFERENCE.md`.
-4. `MemoryEngine`: `tap`, `draft`, `plannerMemory`, `forgetPreference`, each one bundle call.
-5. `AppModel+Learning.swift` (new): the follow-up after a change, the tap, and the learned actions. After the memory sync, a tap and a forget, it asks `memoryDraft` and records each change as a `move` or `shrink` action with a stable id (`learned-` + the plan item id), the way the agent's own moves are recorded. The card, the badge, Undo, the calendar and relaunch then use the existing action path (D6). An undone learned action is not recorded again, Forget removes the learned actions for upcoming workouts, and a learned action sends no notification. A tap that isn't stored shows "Couldn't save that" with a retry (finding 3).
-6. `AppModel.basePlan` does not change. Learned actions fold into `plan` like any other action (`AppModel.swift:183`), for every persona, and each carries the reason the row and the card already show.
-7. `ChangeWorkoutSheet.swift` (new) replaces the system pop-up from `PickAnotherTimeButton.swift` on plan rows (D7, see Design). In Part 1 it lists other times and asks the follow-up after a move of 30 minutes or more on the same day.
-8. "Your data": "What Evergreen has learned", each entry with Forget.
-9. `PlannerClient.Request.memory` (`plannerText`, `facts`), sent only when uploads are allowed.
-10. Harness `workouts.py`: read standing "too early / too late" entries from the phone's memory text and shift matching weekday/hour sessions, with a tag the reason sentence uses. `contract/fixtures/preferences.json` holds the cases, and the node tests and pytest both run it, so the two copies can't drift (D4). Leave `memory` out of the stored audit request (`workouts.py:381`), as `history` already is.
+### Part 1: the timing loop (built 2026-12-08, as changed by D10 to D12)
+1. Memory store: a "Usually" answer can carry the time the person picked. Its line reads `Declined 1 run suggested for Wed 07:00 as too early, moved to 08:30 (recommendation rec_...)`, and the feedback file keeps the latest such line for each weekday and hour when it folds older ones (`memory-agent/src/store/facts.mjs`, `feedback.mjs`).
+2. `memory-agent/src/memory/usual-times.mjs` (new): `usualTimes` (the latest answer with a picked time, per weekday and hour), `buildUsualDraft` (the plan rows those times move) and `forgetUsual`.
+3. `src/phone/entry.mjs`: a seventh global, `memoryDraft({ root, user, plan, busy, now, timeZone })`, returns `{ ok, changes, learned }`. `memoryTap` takes the HealthKit `activityType` and maps it inside the bundle. `memoryForget` takes `what: "usual"`. The bundle is rebuilt into `app/Evergreen/Resources/Memory/memory-phone.js`. Docs: `docs/PHONE.md`, `docs/PREFERENCE.md`.
+4. `MemoryEngine`: `tap`, `draft`, `forgetUsual`, each one bundle call.
+5. `AppModel+Learning.swift` (new): the question after a move (`UsualQuestion`), `sayUsually`, `refreshLearned`, `putBack`, `stopUsual`, `forget`. `refreshLearned` runs at the start of every tick, before the agent's snapshot, and records each change as a `move` action with the id `learned-<plan item id>-<HHmm>`. `AppModel.reconcileLearned` retires a learned move the memory no longer asks for and never records one twice, so a move the person put back stays back.
+6. `AppModel.basePlan` does not change. Learned moves fold into `plan` like any other action. `latestAction` skips them, so they never take Today's card (D11). `reason(for:)` returns the learned reason for the row.
+7. `ChangeWorkoutSheet.swift` (new) replaces the system pop-up behind `pickAnotherTime` (D7, see Design).
+8. "Your data": `LearnedSection.swift` (new), each usual time with Forget.
+9. Moved to Part 2 (D12): `PlannerClient.Request.memory`. The app sends no memory in Part 1.
+10. Harness `workouts.py`: `usual_times` reads the answers in effect from the phone's memory when it is sent, and `learned_start` is the same rule as `buildUsualDraft`. `contract/fixtures/preferences.json` holds 10 cases that the node tests and pytest both run (D4). The stored audit record keeps neither the request's memory nor the facts used from it.
+11. A demo person's learning is forgotten on a new day and when the demo switches to them, so a rehearsal cannot move a scripted plan (second opinion S11).
 
 ### Part 2: the intensity guess
 11. `contract/fixtures/intensity.json`: cases of (history, planned session) to (expected effort, word, how many sessions it used).
@@ -91,57 +96,59 @@ Evergreen should get better for each person as they use it. Step 1 closes one lo
 
 ## Design
 
-Reviewed against DESIGN.md on 2026-12-08. Decisions D6 to D8.
+Reviewed against DESIGN.md on 2026-12-08. Decisions D6 to D9, changed by D10 and D11.
 
 ### Change sheet (D7)
 
 ```
 Wednesday's run · 7:00 AM · 45 min
-Likely moderate, like your last 6 Wednesday runs.
 ----------------------------------------------
 Another time
-  8:30 AM
-  12:15 PM
-  6:00 PM
-Shorter
-  35 min
-  25 min
-Easier
-  Keep it easy · 35 min
-Skip this one
+  6:00 AM
+  8:00 AM
+  9:00 AM
+  Tomorrow 7:00 AM
 
-  then, in the same sheet:
+Evergreen moved this one          (only on a learned move)
+  Put it back to 7:00 AM
+  Stop moving Wednesdays to 8:00 AM
+  Forgets what you said about 7:00 AM.
+
+  then, in the same sheet, after a move of 30 minutes or more:
 
 Is 7:00 AM usually too early on Wednesdays?
 [ Yes, usually ]   [ Just this once ]
+
+  and after "Yes, usually":
+
+Got it. From now on, Wednesday workouts planned around 7:00 AM start at 8:00 AM.
+[ Done ]
 ```
 
-- Opens from an upcoming plan row. Half height, full height at accessibility text sizes.
+- Opens from an upcoming plan row, and from "Pick another time" on the agent card. Half height, full height when pulled up.
 - Flat rows on the surface color with 1px rules, each at least 44pt tall. No cards and no radius.
-- Header in SF Pro `.headline`; group labels and the intensity sentence in footnote, muted.
+- Header in SF Pro `.headline`; group labels in footnote, muted.
 - No accent and no General Sans anywhere in the sheet: these are the person's choices, not the agent's.
-- "Another time" keeps today's alternatives, so moving is still two taps.
-- "Shorter" offers 80% and 60% of the planned length, rounded to 5 minutes, never under 20.
-- "Skip this one" is in the text color, never red. A skipped row is muted with "Skipped" where a miss shows "Next time".
-- The follow-up replaces the sheet's content. Ghost buttons, stacked at accessibility sizes. Closing the sheet counts as "Just this once". Skip asks nothing.
-- The four questions: "Is 7:00 AM usually too early on Wednesdays?", "...too late...", "Is 45 minutes usually too long on Wednesdays?", "Are Wednesday runs usually too hard?"
-- A failed save: muted "Couldn't save that." with a ghost "Try again", the planner preview's pattern.
+- "Another time" keeps the earlier pop-up's choices, so moving is still two taps.
+- The question replaces the sheet's content. Ghost buttons, stacked at accessibility sizes. Closing the sheet counts as "Just this once".
+- The confirmation says what will change, because the next matching workout can be a week away (second opinion S12).
+- A failed save: muted "Couldn't save that." with "Try again", the planner preview's pattern.
 - The rows' header reads "tap one to change it". The VoiceOver hint is "Changes this workout".
-- A workout that Evergreen changed from what it learned has one more row, last: "Stop moving Wednesdays later" (or "earlier"), with a muted line "Forgets what you said about 7:00 AM." It does what Forget in Your data does, and the plan goes back. Text color, never red (D9).
+- Part 3 adds the Shorter, Easier and Skip rows. Part 2 adds the intensity sentence under the header.
 
-### A learned change (D6)
+### A learned change (D6, changed by D11)
 
-- Today's agent card, as for any agent move: "Moved Wednesday's run" in General Sans and the accent, ~~7:00 AM~~ → 8:00 AM, "You said 7:00 is usually too early.", Undo and Pick another time.
-- The row gets the existing "Moved" badge and the same reason line. No new badge.
-- Undo puts back that one workout. Forget in Your data stops the learning.
+- The row gets the existing "Moved" badge and its own reason: "Moved to 8:00 AM: you said 7:00 AM is usually too early." No new badge.
+- It never takes Today's card. Today shows only the newest action, and a learned move for next week must not replace today's card.
+- "Put it back" in the sheet returns that one workout. "Stop moving ..." in the sheet, or Forget in Your data, ends the learning.
 
 ### What Evergreen has learned (Your data)
 
-- A section after "On this phone". One sentence per standing entry in the person's terms ("Wednesdays at 7:00 AM are usually too early.") with a plain "Forget" button: not red and no confirmation, since saying it again brings it back.
-- Footer: "It takes two of the same answer before your plan changes."
-- Empty: "Nothing yet. When you change a workout and say it's usual, it shows up here."
+- A section after "On this phone". One sentence per usual time ("Wednesdays: 7:00 AM is usually too early. Planned at 8:00 AM.") with a plain "Forget" button: not red and no confirmation, since saying it again brings it back.
+- Footer: "Forget puts your plan back."
+- Empty: "Nothing yet. When you move a workout and say it's usual, it shows up here."
 
-### Intensity (D8)
+### Intensity (D8, Part 2)
 
 - The row's second line: "Run · 45 min · likely moderate", footnote, muted. The words are easy, moderate and hard.
 - No number, icon, dots or color. VoiceOver reads it inside the row's one sentence.
@@ -149,20 +156,23 @@ Is 7:00 AM usually too early on Wednesdays?
 
 ### DESIGN.md
 
-Part 1's pull request updates DESIGN.md with the change sheet as a component and Decisions Log rows for D6, D7 and D9. Part 2 adds the intensity word on the plan row and D8.
+Part 1's pull request updates DESIGN.md with the change sheet as a component and a Decisions Log row. Part 2 adds the intensity word on the plan row.
 
 ## Rules and numbers
 
-- A tap is stored only on "Usually". A change alone is never read as a preference (memory rule 1: facts, not inference).
-- A standing entry needs 2 taps of the same reason (`PROMOTE_AFTER`, existing).
-- Timing: at most 60 minutes earlier or 90 later, in 15-minute steps, same day, 6:00 to 22:00, never onto a busy time (`calendar-agent.mjs`, existing).
-- Length: 80% of the declined minutes, floor 20 (the planner's existing ease-off factor and `MIN_SESSION`).
-- `recId` is `rec_` + the first 16 hex of sha256(plan item id), so one plan item counts once.
-- Forget removes the taps, the standing entry and its history (existing), and the plan goes back.
+- An answer is stored only on "Yes, usually". A move alone is never read as a preference (memory rule 1: facts, not inference).
+- One answer is enough (D10). For each weekday and hour, the latest answer with a picked time is in effect.
+- The question is asked only after a move of 30 minutes or more on the same day.
+- A workout planned in that weekday and hour moves to the picked time on the same day. The move must stay between 6:00 and 22:00 and clear of busy times and other planned workouts; otherwise the workout stays where it is.
+- When the new hour has its own usual time, that one applies next (the person moved it again), 4 hops at most. Moving it back therefore ends where the person last put it.
+- A workout the person or the calendar rule already moved is left alone.
+- The answer's id comes from the workout and the picked time, so a later move of the same workout is its own answer.
+- Forget removes the answers for that weekday and hour, and the plan goes back.
+- The store still counts two declines with one reason as a standing entry. Part 1 does not read standing entries.
 
 ## Privacy
 
-Taps and preferences stay in the phone's memory folder. With uploads allowed, the existing `recommendation_declined` and `preference_learned` Amplitude events are staged (activity, weekday, hour, reason only), the memory text goes to the harness with the planner request, and the harness does not store it. The intensity guess on the phone needs no upload.
+Taps and preferences stay in the phone's memory folder. With uploads allowed, the existing `recommendation_declined` and `preference_learned` Amplitude events are staged (activity, weekday, hour, reason only), the memory text goes to the harness with the planner request, and the harness keeps neither the text nor the facts it used from it (finding S7). The intensity guess on the phone needs no upload.
 
 ## Tests (expanded in the review's test section)
 
@@ -391,19 +401,19 @@ Lane A: Part 1, then Part 3. Lane B: Part 2's rule and fixture. Launch A and B t
 ## Implementation Tasks
 Synthesized from this review's findings. Each task derives from a specific finding above. Run with Claude Code or Codex; checkbox as you ship.
 
-- [ ] **T1 (P1, human: ~4h / CC: ~20min)** — app model — Record learned changes as actions with stable ids, never re-recording an undone one
+- [x] **T1 (P1, human: ~4h / CC: ~20min)** — app model — Record learned changes as actions with stable ids, never re-recording an undone one
   - Surfaced by: Design review — D6, replacing finding 1 (`AppModel.swift:316`)
   - Files: `app/Evergreen/Model/AppModel.swift`, `app/Evergreen/Model/AppModel+Learning.swift`
   - Verify: an iOS test that the calendar is written once with the learned time
-- [ ] **T2 (P1, human: ~1d / CC: ~30min)** — contract — Add `contract/fixtures/preferences.json`, run by the node tests and pytest
+- [x] **T2 (P1, human: ~1d / CC: ~30min)** — contract — Add `contract/fixtures/preferences.json`, run by the node tests and pytest
   - Surfaced by: Architecture — finding 2, D4
   - Files: `contract/fixtures/preferences.json`, `memory-agent/tests/`, `harness/tests/test_workouts.py`, `harness/harness/recommend/workouts.py`
   - Verify: `node --test` and `uv run pytest -q` both fail when one copy's answer changes
-- [ ] **T3 (P1, human: ~2h / CC: ~10min)** — app views — Show a failed tap with a retry
+- [x] **T3 (P1, human: ~2h / CC: ~10min)** — app views — Show a failed tap with a retry
   - Surfaced by: Architecture — finding 3 (`feedback.mjs:300`)
   - Files: `app/Evergreen/Model/AppModel+Learning.swift`, `app/Evergreen/Views/Today/PlanRow.swift`
   - Verify: an iOS test with a store that refuses the write
-- [ ] **T4 (P1, human: ~1d / CC: ~30min)** — tests — Write the regression tests P1 to P5 and I1
+- [ ] **T4 (Part 1's share is done: P1, P3 and P5; P4 and I1 belong to Parts 3 and 2) (P1, human: ~1d / CC: ~30min)** — tests — Write the regression tests P1 to P5 and I1
   - Surfaced by: Test review — R2, D5
   - Files: `app/EvergreenTests/`, `memory-agent/tests/store-feedback.test.mjs`, `harness/tests/test_workouts.py`
   - Verify: the three suites
@@ -412,23 +422,23 @@ Synthesized from this review's findings. Each task derives from a specific findi
   - Files: `app/Evergreen/Contract/Contract.swift`, `app/Evergreen/Model/AppModel.swift`
   - Verify: P4's test
 - [x] **T6 (dropped by D6)** — app model — No cache to keep: learned changes are actions, which already persist
-- [ ] **T10 (P1, human: ~2d / CC: ~1h)** — app views — Build the change sheet to the Design section
+- [x] **T10 (P1, human: ~2d / CC: ~1h)** — app views — Build the change sheet to the Design section
   - Surfaced by: Design review — D7
   - Files: `app/Evergreen/Views/Today/ChangeWorkoutSheet.swift`, `app/Evergreen/Views/Today/PlanRow.swift`, `app/Evergreen/Views/Today/PickAnotherTimeButton.swift`
   - Verify: the simulator at default and accessibility text sizes, light and dark; a recorded demo in the pull request
-- [ ] **T11 (P2, human: ~2h / CC: ~10min)** — app views — Add the "stop doing this" row for a workout changed by learning
+- [x] **T11 (P2, human: ~2h / CC: ~10min)** — app views — Add the "stop doing this" row for a workout changed by learning
   - Surfaced by: Design review — D9
   - Files: `app/Evergreen/Views/Today/ChangeWorkoutSheet.swift`, `app/Evergreen/Model/AppModel+Learning.swift`
   - Verify: an iOS test that the row forgets the entry and the plan goes back
-- [ ] **T12 (P2, human: ~30min / CC: ~5min)** — design system — Update DESIGN.md with the change sheet and the decisions
+- [x] **T12 (P2, human: ~30min / CC: ~5min)** — design system — Update DESIGN.md with the change sheet and the decisions
   - Surfaced by: Design review — D9
   - Files: `DESIGN.md`
   - Verify: read it against the built sheet
-- [ ] **T7 (P2, human: ~1h / CC: ~10min)** — app memory — Run `memoryDraft` on the simulator in `MemoryEngineTests`
+- [x] **T7 (P2, human: ~1h / CC: ~10min)** — app memory — Run `memoryDraft` on the simulator in `MemoryEngineTests`
   - Surfaced by: Architecture — finding 6 (`calendar-agent.mjs:23`)
   - Files: `app/EvergreenTests/MemoryEngineTests.swift`
   - Verify: the iOS test command in `app/README.md`
-- [ ] **T8 (P2, human: ~30min / CC: ~5min)** — memory-agent — Derive the HealthKit-to-word map from `EVENT_ACTIVITY`
+- [x] **T8 (P2, human: ~30min / CC: ~5min)** — memory-agent — Derive the HealthKit-to-word map from `EVENT_ACTIVITY`
   - Surfaced by: Code quality — finding 8
   - Files: `memory-agent/src/phone/entry.mjs`
   - Verify: `node --test`
@@ -466,6 +476,25 @@ _No new tasks from Performance._
 - Parallelization: 2 lanes, 1 parallel / 1 sequential
 - Lake Score: 4/4 (D1, D2, D4 and D5 each picked the fullest option; D3 was a packaging choice)
 
+## Second opinion (2026-12-08)
+
+An independent subagent reviewed the plan against the code (Codex is not installed, so this is not a different model family). Each claim below was checked in the code afterwards. Status as of this note: Part 1's memory-layer and harness pieces are built and tested; the app pieces are waiting on the three decisions marked "needs a decision".
+
+| # | Finding | Checked | What happens |
+| --- | --- | --- | --- |
+| S1 | The existing rule ignores the time the person picked. "Too early" moves to the next hour (7:00 to 8:00, 6:45 to 7:00) and "too late" moves 15 minutes (18:00 to 17:45). Declining the new time as well sends the workout back to where it started (`calendar-agent.mjs:100`) | Yes: fixture cases 2 and 5 show it | Needs a decision |
+| S2 | Two answers count per reason across any days, so one answer about Monday and one about Thursday moves both, and a single "Usually" does nothing (`derive.mjs:26`) | Yes | Needs a decision, with S1 |
+| S3 | A tap's time must end in `Z`, and the memory's weekdays start on Monday (`facts.mjs:138`) | Yes | Handled in the app's tap call, with a simulator test |
+| S4 | Forget removes a whole reason, not one weekday, and the forgotten workouts can never be answered again because their ids are suppressed (`feedback.mjs:389`) | Yes | The tap id comes from the move, not the plan item, and the row says what it does |
+| S5 | The learned change must be worked out before the agent's tick, or the calendar rule runs on the old time first (`AppModel.swift:316`) | Yes | The draft runs at the start of the tick |
+| S6 | The harness's copy of the rule is faithful, but the harness and the phone place workouts differently (whole hours and days 1 to 7, against 15-minute times and days 0 to 6), so the preview often won't show a learned change | Yes | Needs a decision |
+| S7 | Sending the phone's memory changes a demo person's preview, and the audit record kept the facts the plan used (`workouts.py:427`) | Yes | The audit record no longer keeps them; sending memory is part of the S6 decision |
+| S8 | Today shows only the newest action, so a learned move for next week replaces today's card (`AppModel.swift:209`) | Yes | Needs a decision |
+| S9 | The row's reason and the card's wording are written for calendar conflicts ("Saved your workout", "A meeting landed on...") (`ActionCopy.swift:9`) | Yes | Learned actions get their own wording, whichever way S8 goes |
+| S10 | The draft must not override a move the person just made | Yes | Workouts that already have a move are left out of the draft |
+| S11 | Demo plan ids have no date, and memory outlives a demo reset (`PinnedPlan.swift:45`) | Yes | Resetting the demo forgets what was learned |
+| S12 | The answer that makes the change shows nothing: the next matching workout is a week away | Yes | The sheet confirms what will change |
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
@@ -478,6 +507,7 @@ _No new tasks from Performance._
 
 - **OUTSIDE COVERAGE:** codex, plan-review phase, unavailable (not installed). No outside review ran, so there is no second opinion on this plan.
 - **DESIGN:** reviewed directly against DESIGN.md on 2026-12-08 (D6 to D8, in "Design" above). `/plan-design-review` is not installed, so no design review is logged.
+- **SECOND OPINION:** an in-house subagent review on 2026-12-08 found 12 issues, all confirmed in the code (see "Second opinion"). It is not outside coverage.
 - **VERDICT:** ENG REVIEWED, issues mapped to tasks T1 to T9 (25 of the 33 are tests not yet written) — eng review required to clear after the build.
 
 NO UNRESOLVED DECISIONS

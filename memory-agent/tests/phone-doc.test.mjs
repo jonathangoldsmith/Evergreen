@@ -20,7 +20,7 @@ test('the PHONE.md example rolls a day and returns planner text', { skip: bundle
   assert.match(vm.runInContext('planner.text', context), /^Memory facts/);
 });
 
-test('PHONE.md stays within 250 words and names all six globals', () => {
+test('PHONE.md stays within 250 words and names all seven globals', () => {
   assert.ok(doc.split(/\s+/).filter(Boolean).length <= 250);
-  for (const name of ['memoryRoll', 'memoryTap', 'memoryForget', 'memoryPlannerText', 'memoryFlush', 'memoryAck']) assert.ok(doc.includes(name), name);
+  for (const name of ['memoryRoll', 'memoryTap', 'memoryForget', 'memoryPlannerText', 'memoryDraft', 'memoryFlush', 'memoryAck']) assert.ok(doc.includes(name), name);
 });

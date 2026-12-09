@@ -1,6 +1,6 @@
 # Phone host
 
-The bundle sets six globals: `memoryRoll`, `memoryTap`, `memoryForget`, `memoryPlannerText`, `memoryFlush` (unsent events) and `memoryAck` (`acked` insert ids). Each takes and returns one JSON string (arguments: `src/phone/entry.mjs`), never throws; a failure is `{"ok":false,"error":"<name>"}`.
+Seven globals: `memoryRoll`, `memoryTap`, `memoryForget`, `memoryPlannerText`, `memoryDraft` (plan changes), `memoryFlush` (unsent events) and `memoryAck` (`acked` insert ids). Each takes and returns one JSON string (arguments: `src/phone/entry.mjs`), never throws; a failure is `{"ok":false,"error":"<name>"}`.
 
 Set `globalThis.memoryIO` first (synchronous): `readFile` text; `writeFile(path, text)` new file only; `fsyncFile`; `fsyncDir`; `rename(from, to)` atomic; `remove` quiet if absent; `mkdir` one level; `lstat` `{isFile, isDirectory, isSymbolicLink, dev, ino}`; `realpath`; `readdir` `[{name, ...lstat fields}]`; `sha256(text)` hex; `platform`. A throw (`code`: `ENOENT`, `EEXIST`) fails that call safely. For events add `idSecret` (16+ characters) and `hmac(secret, data)` (hex); without them no events.
 

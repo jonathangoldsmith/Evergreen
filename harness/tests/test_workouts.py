@@ -1,4 +1,6 @@
+import json
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -115,3 +117,48 @@ def test_phone_memory_replaces_bundled_copy(offline):
     assert sun["after"]["start"].startswith("2026-11-22T10:00")            # the phone's slot, not the bundled 08:00
     assert any("Sun between 10:00" in t for t in r["memoryUsed"])
     assert c.post("/workouts/recommend", json=req().model_dump(mode="json")).json()["memorySource"] == "bundled"
+
+
+# --- what the phone has learned (learning loop plan, D4): the phone's rule and this copy run the same cases ---
+
+PREFERENCES = json.loads((Path(__file__).resolve().parents[2] / "contract" / "fixtures" / "preferences.json").read_text())
+
+
+@pytest.mark.parametrize("case", PREFERENCES["cases"], ids=[c["name"] for c in PREFERENCES["cases"]])
+def test_preferences_fixture(case):
+    at = datetime.fromisoformat
+    usual = W.usual_times({"plannerText": "\n".join(f"- {line}" for line in case["lines"])})
+    busy = [(at(b["start"]), at(b["end"])) for b in case["busy"]]
+    rows = [(r["id"], at(r["start"]), at(r["end"])) for r in case["plan"]]
+    changes = []
+    for rid, start, end in rows:
+        others = [(s, e) for other, s, e in rows if other != rid]
+        moved = W.learned_start(start, end, usual, busy, others, at(PREFERENCES["now"]))
+        if moved:
+            changes.append({"id": rid, "start": moved.isoformat(), "end": (moved + (end - start)).isoformat()})
+    assert changes == case["changes"]
+
+
+def test_a_usual_time_moves_the_matching_session_and_says_so(offline):
+    c = TestClient(app)
+    phone = {"plannerText": "Memory facts (counts and dates only)", "facts": []}
+    before = c.post("/workouts/recommend", json={**req().model_dump(mode="json"), "memory": phone}).json()["actions"]
+    first = next(a for a in before if a["kind"] == "addWorkout" and 6 <= datetime.fromisoformat(a["after"]["start"]).hour <= 18)
+    start = datetime.fromisoformat(first["after"]["start"])
+    picked = start.replace(hour=start.hour + 1, minute=30)
+    phone["facts"] = [{"text": f"Declined 1 run suggested for {W.WEEKDAYS[start.weekday()]} {start:%H}:00 as too early, "
+                               f"moved to {picked:%H:%M} (recommendation rec_00000001)"}]
+    after = c.post("/workouts/recommend", json={**req().model_dump(mode="json"), "memory": phone}).json()["actions"]
+    moved = next(a for a in after if a["id"] == first["id"])
+    assert datetime.fromisoformat(moved["after"]["start"]) == picked
+    assert f"moved to {picked:%H:%M}: you said {start:%H:%M} is usually too early" in moved["rules"]
+    assert [a["after"] for a in after if a["id"] != first["id"]] == [a["after"] for a in before if a["id"] != first["id"]]
+
+
+def test_the_audit_record_keeps_no_phone_memory(offline, monkeypatch):
+    kept = {}
+    monkeypatch.setattr(W.store, "log_recommendation", lambda persona, source, item, ms, doc: kept.update(doc) or "rid")
+    phone = {"plannerText": "- Declined 1 run suggested for Wed 07:00 as too early, moved to 08:30 (recommendation rec_00000001)", "facts": []}
+    TestClient(app).post("/workouts/recommend", json={**req().model_dump(mode="json"), "memory": phone})
+    assert kept["request"] and "memory" not in kept["request"] and "history" not in kept["request"]
+    assert "memoryUsed" not in kept
