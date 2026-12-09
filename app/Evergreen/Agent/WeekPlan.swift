@@ -13,6 +13,19 @@ struct WeekPlan: Decodable, Sendable {
         var after: Slot?
         var reason: String
         var evidence: [Citation]?
+        /// The harness's guess (learning loop Part 2); absent from an older harness.
+        var intensity: Guess?
+    }
+
+    /// `{ effort, word, basedOn, eased }` from `intensity()` in workouts.py.
+    struct Guess: Decodable, Sendable {
+        var effort: Double
+        var word: Intensity.Word
+        var basedOn: Int
+        var eased: Bool
+
+        /// The harness doesn't say whether it used workouts near the length, so the sentence doesn't claim it.
+        var intensity: Intensity { Intensity(effort: effort, word: word, basedOn: basedOn, eased: eased, nearLength: false) }
     }
 
     /// A web source behind a session's rule or a suggestion.

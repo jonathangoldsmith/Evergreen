@@ -19,6 +19,9 @@ extension AppModel {
         if let action = latestAction, let urgency = actionUrgency(action) {
             ranked.append(.init(card: .action(action), urgency: urgency, at: now))
         }
+        if let workout = effortCardWorkout {
+            ranked.append(.init(card: .effort(workout), urgency: .effort, at: workout.end))
+        }
         return TodayCard.ordered(ranked)
     }
 

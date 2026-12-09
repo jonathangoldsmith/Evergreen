@@ -53,21 +53,24 @@ struct HealthReader: Sendable {
         var workouts: [Workout] = []
         for sample in samples {
             var workout = Self.workout(sample)
-            workout.effort = await effort(store, for: sample)
+            if let (score, by) = await effort(store, for: sample) {
+                workout.effort = score
+                workout.ratedBy = by
+            }
             workouts.append(workout)
         }
         return workouts
     }
 
     /// The effort (1–10) for training load, as Apple Fitness uses it: the
-    /// person's own rating if they gave one, else Apple's estimate, else nil.
-    private func effort(_ store: HKHealthStore, for workout: HKWorkout) async -> Double? {
+    /// person's own rating if they gave one, else Apple's estimate, else nil; with whose it is (D37).
+    private func effort(_ store: HKHealthStore, for workout: HKWorkout) async -> (Double, Workout.RatedBy)? {
         let related = HKQuery.predicateForWorkoutEffortSamplesRelated(workout: workout, activity: nil)
-        for type in [HKQuantityTypeIdentifier.workoutEffortScore, .estimatedWorkoutEffortScore] {
+        for (type, by) in [(HKQuantityTypeIdentifier.workoutEffortScore, Workout.RatedBy.person), (.estimatedWorkoutEffortScore, .apple)] {
             let query = HKSampleQueryDescriptor(predicates: [.quantitySample(type: HKQuantityType(type), predicate: related)],
                                                 sortDescriptors: [], limit: 1)
             if let sample = try? await query.result(for: store).first {
-                return sample.quantity.doubleValue(for: .appleEffortScore())
+                return (sample.quantity.doubleValue(for: .appleEffortScore()), by)
             }
         }
         return nil

@@ -47,6 +47,11 @@ struct TrainingInsights: Equatable {
         monthLoad > 0 ? (weekLoad / weekDays) / (monthLoad / monthDays) - 1 : 0
     }
 
+    /// The load is up 10% or more on the usual week, so the plan keeps easy days easy
+    /// ("kept easy", "Easy pace: your load is up"). The reason and the intensity guess
+    /// both read this (learning loop P2-A1).
+    var keepsEasy: Bool { Int((loadChange * 100).rounded()) >= 10 }
+
     static func load(_ workout: Workout) -> Double {
         (workout.effort ?? workout.avgHeartRate.map(estimatedEffort) ?? unratedEffort) * workout.minutes
     }
@@ -91,9 +96,8 @@ extension AppModel {
         let data = insights
         switch focus {
         case .easy:
-            let percent = Int((data.loadChange * 100).rounded())
-            return percent >= 10
-                ? "Easy pace: your load is up \(percent)%."
+            return data.keepsEasy
+                ? "Easy pace: your load is up \(Int((data.loadChange * 100).rounded()))%."
                 : "Easy pace to keep your week steady."
         case .long:
             let extra = item.slot.minutes - data.longestRecentRun

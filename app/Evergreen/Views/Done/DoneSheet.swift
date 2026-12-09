@@ -13,10 +13,10 @@ struct DoneSheet: View {
     var body: some View {
         // Centered when it fits; scrolls when large text makes it taller than the sheet.
         ViewThatFits(in: .vertical) {
-            DoneSummary(completion: completion, shown: shown)
+            content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             ScrollView {
-                DoneSummary(completion: completion, shown: shown)
+                content
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, Theme.lg)
             }
@@ -29,6 +29,13 @@ struct DoneSheet: View {
         }
         .background(Theme.surface)
         .task { await countUp() }
+    }
+
+    private var content: some View {
+        VStack(spacing: Theme.xl) {
+            DoneSummary(completion: completion, shown: shown)
+            EffortQuestion(completion: completion)
+        }
     }
 
     /// 600 ms ease-out count-up; none under Reduce Motion (DESIGN.md Motion).

@@ -93,12 +93,16 @@ enum HistoryPlan {
         return "plan-me-\(date)-\(entry.activityType.lowercased())"
     }
 
+    /// The week's entry behind a plan item, if the item is from this week.
+    static func entry(for item: PlanItem, workouts: [Workout], storyDay: Date, calendar: Calendar) -> Entry? {
+        week(workouts, storyDay: storyDay, calendar: calendar)
+            .first(where: { id(day: $0.day, entry: $0.entry, calendar: calendar) == item.id })?.entry
+    }
+
     /// Why this workout is on the week, from the person's own pattern.
     static func reason(for item: PlanItem, workouts: [Workout], storyDay: Date, calendar: Calendar,
                        insights: TrainingInsights) -> String? {
-        guard let entry = week(workouts, storyDay: storyDay, calendar: calendar)
-            .first(where: { id(day: $0.day, entry: $0.entry, calendar: calendar) == item.id })?.entry
-        else { return nil }
+        guard let entry = entry(for: item, workouts: workouts, storyDay: storyDay, calendar: calendar) else { return nil }
         guard entry.usual else { return "A short walk to start while I learn your routine." }
         let day = item.slot.start.formatted(Date.FormatStyle(timeZone: calendar.timeZone).weekday(.wide))
         let noun = Activity.noun(entry.activityType)
@@ -106,9 +110,8 @@ enum HistoryPlan {
         case .long:
             return "Your long run: you usually go \(entry.minutes) min on \(day)s."
         case .easy:
-            let percent = Int((insights.loadChange * 100).rounded())
-            return percent >= 10
-                ? "Your usual \(day) \(noun), kept easy: your load is up \(percent)%."
+            return insights.keepsEasy
+                ? "Your usual \(day) \(noun), kept easy: your load is up \(Int((insights.loadChange * 100).rounded()))%."
                 : "Your usual \(day) \(noun), at the time you usually go."
         case .strength:
             return "Your usual \(day) strength session."

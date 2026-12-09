@@ -7,6 +7,8 @@ struct NotePayload: Codable, Sendable {
     var run: PlannedRun?
     var flag: GuardrailFlag?
     var weekStart: Date?
+    /// The workout an effort question is about (learning loop D24).
+    var workoutId: String?
 
     static let key = "guardrail"
 
@@ -15,10 +17,11 @@ struct NotePayload: Codable, Sendable {
         return [Self.key: data, "open": "today"]
     }
 
-    init(run: PlannedRun? = nil, flag: GuardrailFlag? = nil, weekStart: Date? = nil) {
+    init(run: PlannedRun? = nil, flag: GuardrailFlag? = nil, weekStart: Date? = nil, workoutId: String? = nil) {
         self.run = run
         self.flag = flag
         self.weekStart = weekStart
+        self.workoutId = workoutId
     }
 
     init?(userInfo: [AnyHashable: Any]) {

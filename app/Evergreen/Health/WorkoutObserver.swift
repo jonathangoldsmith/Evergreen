@@ -25,6 +25,7 @@ enum WorkoutObserver {
                 if let model = EvergreenAppDelegate.model {
                     await model.refreshHealth()
                     model.shareFinishedWorkouts()
+                    await model.askHowHardItFelt()
                     await model.outbox.flush()
                 }
                 done.call()

@@ -11,6 +11,8 @@ enum TodayCard: Hashable, Identifiable {
     case returnPlan
     /// The agent's latest action while its Undo is live, a purchase, or a note.
     case action(AgentAction)
+    /// How hard a recent workout felt, when it has no rating (learning loop D27).
+    case effort(Workout)
 
     var id: String {
         switch self {
@@ -18,6 +20,7 @@ enum TodayCard: Hashable, Identifiable {
         case .pain(let week): "pain-\(week.timeIntervalSince1970)"
         case .returnPlan: "return"
         case .action(let action): "action-\(action.id)"
+        case .effort(let workout): "effort-\(workout.id)"
         }
     }
 

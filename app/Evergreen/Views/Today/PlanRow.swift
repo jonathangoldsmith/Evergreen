@@ -94,6 +94,10 @@ struct PlanRow: View {
         if item.source == .returnSession, let title = model.returnTitles[item.id] { return title }
         var parts = [Activity.title(item.slot.activityType), "\(item.slot.minutes) min"]
         if let place = item.slot.place { parts.append(place) }
+        // The guess (D8, D17): only for a workout still ahead.
+        if !isMissed, model.completion(for: item) == nil, let intensity = model.intensity(for: item) {
+            parts.append(intensity.rowPhrase)
+        }
         return parts.joined(separator: " · ")
     }
 

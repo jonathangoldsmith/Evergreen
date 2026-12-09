@@ -82,15 +82,45 @@ struct LearningTests {
         #expect(await draft() == MemoryEngine.Draft())
         #expect(await memory.tap(personaKey: "jordan", recId: "rec_00000001", activityType: "Running", weekday: 3, hour: 7,
                                  reason: "too_early", picked: "08:30", now: Date(), sending: false))
-        #expect(await draft() == MemoryEngine.Draft(
-            changes: [.init(id: "wed", start: "2026-11-25T08:30:00-08:00", end: "2026-11-25T09:15:00-08:00")],
-            learned: [.init(weekday: 3, hour: 7, picked: "08:30", reason: "too_early")]
-        ))
+        let learnedDraft = try #require(await draft())
+        #expect(learnedDraft.changes == [.init(id: "wed", start: "2026-11-25T08:30:00-08:00", end: "2026-11-25T09:15:00-08:00")])
+        let usual = try #require(learnedDraft.learned.first)
+        #expect(learnedDraft.learned.count == 1)
+        #expect((usual.weekday, usual.hour, usual.picked, usual.reason) == (3, 7, "08:30", "too_early"))
+        #expect(usual.line.contains("moved to 08:30"))
         #expect(await memory.forgetUsual(personaKey: "jordan", weekday: 3, hour: 7))
         #expect(await draft() == MemoryEngine.Draft())
         // An activity the memory has no word for is refused, so the sheet can say it wasn't saved.
         #expect(await memory.tap(personaKey: "jordan", recId: "rec_00000002", activityType: "Curling", weekday: 3, hour: 7,
                                  reason: "too_early", picked: "08:30", now: Date(), sending: false) == false)
+    }
+
+    /// D12, D18, P2-F3: the planner gets the planner text and the usual-time lines it only counts.
+    @Test func theMemorySentToThePlannerCarriesTheUsualTimeLines() async throws {
+        let memory = try MemoryEngineTests.engine()
+        let now = "2026-11-23T09:00:00-08:00", zone = "America/Los_Angeles"
+        let before = try #require(await memory.plannerMemory(personaKey: "jordan", now: now, timeZone: zone))
+        #expect(before.facts.isEmpty)
+        #expect(await memory.tap(personaKey: "jordan", recId: "rec_00000001", activityType: "Running", weekday: 3, hour: 7,
+                                 reason: "too_early", picked: "08:30", now: Date(), sending: false))
+        let after = try #require(await memory.plannerMemory(personaKey: "jordan", now: now, timeZone: zone))
+        #expect(!after.plannerText.isEmpty)
+        #expect(after.facts.count == 1)
+        #expect(after.facts.first?.text.contains("moved to 08:30") == true)
+        #expect(after.facts.first?.kind == "preference")
+    }
+
+    /// The planner reads fixed slots, load and body from `facts`, and a phone memory replaces
+    /// its own copy: the profile and rolling lines go as facts, without section headings or counts.
+    @Test func theMemorySentToThePlannerCarriesTheProfileAndRollingFacts() async throws {
+        let memory = try MemoryEngineTests.engine()
+        _ = await memory.sync(MemoryEngineTests.jordan(), sink: nil)
+        let sent = try #require(await memory.plannerMemory(personaKey: "jordan", now: "2026-11-23T09:00:00-08:00",
+                                                           timeZone: "America/Los_Angeles"))
+        let texts = sent.facts.map(\.text)
+        #expect(texts.contains { $0.hasPrefix("Fixed slot among recognised activities") })
+        #expect(!texts.contains { $0.hasPrefix("health/rolling.md:") || $0.hasPrefix("#") })
+        #expect(texts.allSatisfy { sent.plannerText.contains("- \($0)") })
     }
 
     // MARK: The plan

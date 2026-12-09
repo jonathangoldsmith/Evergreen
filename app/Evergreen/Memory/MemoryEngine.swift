@@ -1,11 +1,14 @@
 import Foundation
 import JavaScriptCore
+import os
 
 /// Runs the memory bundle (memory-agent, built to Resources/Memory/memory-phone.js)
 /// in JavaScriptCore. A sync rolls the person's memory and, when an Amplitude
 /// key is set, hands the staged events to the sink and acknowledges them.
 /// Memory lives in Application Support/Memory, one folder per person.
 actor MemoryEngine {
+    private static let log = Logger(subsystem: "com.evergreentraining.app", category: "memory")
+
     struct Report: Sendable, Equatable {
         /// Events Amplitude accepted during this sync.
         var sent = 0
@@ -101,6 +104,8 @@ actor MemoryEngine {
         var hour: Int
         var picked: String
         var reason: String
+        /// The answer's fact line, sent to the planner (D18).
+        var line: String = ""
         var id: String { "\(weekday)-\(hour)" }
     }
 
@@ -148,9 +153,42 @@ actor MemoryEngine {
             guard let weekday = row["weekday"] as? Int, let hour = row["hour"] as? Int,
                   let picked = row["picked"] as? String, let reason = row["reason"] as? String
             else { return nil }
-            return Usual(weekday: weekday, hour: hour, picked: picked, reason: reason)
+            return Usual(weekday: weekday, hour: hour, picked: picked, reason: reason, line: row["line"] as? String ?? "")
         }
         return Draft(changes: changes, learned: learned)
+    }
+
+    /// What the planner reads from the memory (D12, D18): the planner text, plus the
+    /// usual-time lines it lists only as a count (P2-F3). Nil when the bundle can't
+    /// give the text, so the request goes without memory (P2-A4).
+    func plannerMemory(personaKey: String, now: String, timeZone: String) -> PlannerClient.Request.Memory? {
+        let answer = call("memoryPlannerText", ["root": root, "user": userId(personaKey)])
+        guard answer["ok"] as? Bool == true, let text = answer["text"] as? String else {
+            Self.log.error("planner text unavailable: \(answer["error"] as? String ?? "unknown", privacy: .public)")
+            return nil
+        }
+        let usual = draft(personaKey: personaKey, plan: [], busy: [], now: now, timeZone: timeZone)?.learned.map(\.line) ?? []
+        return .init(plannerText: text,
+                     facts: Self.factLines(text).map { .init(text: $0, kind: nil) }
+                         + usual.filter { !$0.isEmpty }.map { .init(text: $0, kind: "preference") })
+    }
+
+    /// The profile and rolling lines of the planner text, as the harness reads `facts`
+    /// (harness/INTEGRATION.md, section 7): its fixed slots, load and body facts set the
+    /// week's times and reasons, and a phone memory replaces the harness's own copy.
+    static func factLines(_ text: String) -> [String] {
+        var section = ""
+        var lines: [String] = []
+        for line in text.split(separator: "\n").map(String.init) {
+            if line.hasPrefix("## ") {
+                section = line
+            } else if line.hasPrefix("- "), section.hasPrefix("## about-user/profile.md") || section.hasPrefix("## health/rolling.md") {
+                let fact = String(line.dropFirst(2))
+                // The count of rolling lines left out is not a fact.
+                if !fact.hasPrefix("health/rolling.md:") { lines.append(fact) }
+            }
+        }
+        return lines
     }
 
     /// Forgets the usual time for one weekday and hour. False when there was

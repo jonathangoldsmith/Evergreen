@@ -46,6 +46,8 @@ struct PlanItem: Codable, Hashable, Identifiable {
 /// A completed workout: mock history, real HealthKit import, or the demo control.
 struct Workout: Codable, Hashable, Identifiable {
     enum Source: String, Codable { case mock, health, demo }
+    /// Whose effort score this is: the person's own (in Apple Health or in Evergreen) or Apple's estimate.
+    enum RatedBy: String, Codable { case person, apple }
 
     var id: String
     var activityType: String
@@ -58,6 +60,8 @@ struct Workout: Codable, Hashable, Identifiable {
     /// From Apple Health: kilometers covered (runs, walks, rides) and whether it was indoors.
     var distanceKm: Double? = nil
     var indoor: Bool? = nil
+    /// Who gave `effort` (learning loop D37); nil when there is none.
+    var ratedBy: RatedBy? = nil
 
     var minutes: Double { end.timeIntervalSince(start) / 60 }
 }

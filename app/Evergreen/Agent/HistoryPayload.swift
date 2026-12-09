@@ -13,6 +13,9 @@ struct HistoryPayload: Encodable, Equatable, Sendable {
         var avgHeartRate: Int?
         var distanceKm: Double?
         var indoor: Bool?
+        /// The effort score (1–10) the phone uses for load (I1), and whose it is (D37).
+        var effort: Double?
+        var ratedBy: String?
     }
 
     struct Day: Encodable, Equatable, Sendable {
@@ -28,7 +31,9 @@ struct HistoryPayload: Encodable, Equatable, Sendable {
         workouts = history.workouts.map {
             Session(activityType: $0.activityType, start: RecommendClient.instant($0.start, cal),
                     end: RecommendClient.instant($0.end, cal), avgHeartRate: $0.avgHeartRate,
-                    distanceKm: $0.distanceKm.map { ($0 * 1000).rounded() / 1000 }, indoor: $0.indoor)
+                    distanceKm: $0.distanceKm.map { ($0 * 1000).rounded() / 1000 }, indoor: $0.indoor,
+                    effort: $0.effort.flatMap { (1...10).contains($0) ? ($0 * 100).rounded() / 100 : nil },
+                    ratedBy: $0.effort == nil ? nil : $0.ratedBy?.rawValue)
         }
         // HRV stays on the phone (readiness); days with only HRV aren't sent.
         daily = history.days.filter { $0.sleepMin != nil || $0.restingHeartRate != nil }.map {
