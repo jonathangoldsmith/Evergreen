@@ -28,7 +28,8 @@ final class AppModel {
 
     let calendar = Calendar.current
     @ObservationIgnored let calendarSync = CalendarSync()
-    @ObservationIgnored let notifier = Notifier()
+    /// On the phone's real notification center in the app; tests pass one on a fake center.
+    @ObservationIgnored let notifier: Notifier
     /// Tony's memory bundle in JavaScriptCore; nil if it doesn't load.
     @ObservationIgnored private let memory = MemoryEngine.standard()
     /// The app's Amplitude client, made once in the app entry; nil without a key.
@@ -96,9 +97,10 @@ final class AppModel {
     /// The accountability buddy as the harness last said (range plan item 22).
     var buddyStatus: BuddyClient.Status?
 
-    init(context: ModelContext, amplitudeKey: String? = nil) {
+    init(context: ModelContext, amplitudeKey: String? = nil, notifier: Notifier = Notifier()) {
         self.context = context
         self.amplitudeKey = amplitudeKey
+        self.notifier = notifier
         let today = Calendar.current.startOfDay(for: Date())
         let saved = (try? context.fetch(FetchDescriptor<Run>()))?.first
         let run = saved ?? Run(persona: .jordan, storyDay: today)
