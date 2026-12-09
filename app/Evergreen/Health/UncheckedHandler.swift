@@ -1,7 +1,8 @@
 import Foundation
 
-/// HealthKit's completion handler, passed to the main actor. HealthKit allows
-/// calling it from any thread, which Swift can't see from its type.
+/// A system completion handler passed to the main actor: HealthKit's, which may
+/// be called from any thread, and the notification center's, which must be called
+/// on the main thread. Swift can't see either from its type.
 struct UncheckedHandler: @unchecked Sendable {
     let call: () -> Void
 }
