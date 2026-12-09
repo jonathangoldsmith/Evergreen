@@ -655,16 +655,20 @@ final class AppModel {
     }
 
     /// Brings the learned moves on `items` in line with what the memory wants
-    /// now: records a wanted one once, and retires one the memory no longer
-    /// asks for. A learned move the person put back keeps its record, so it is
-    /// never recorded again. True when anything changed.
+    /// now: records a wanted one once, and removes one the memory no longer
+    /// asks for, so the same answer given again (or a time that is free
+    /// again) records it afresh. A learned move the person put back keeps its
+    /// undone record, so it is never recorded again. True when anything changed.
     func reconcileLearned(_ wanted: [AgentAction], among items: [PlanItem]) -> Bool {
         var changed = false
         for item in items {
             let want = wanted.first { $0.planItemId == item.id }
-            for record in run.actions where record.planItemId == item.id && record.actionId.hasPrefix(Self.learnedPrefix)
-                && !record.undone && record.actionId != want?.id {
-                record.undone = true
+            let stale = run.actions.filter {
+                $0.planItemId == item.id && $0.actionId.hasPrefix(Self.learnedPrefix) && !$0.undone && $0.actionId != want?.id
+            }
+            for record in stale {
+                run.actions.removeAll { $0 === record }
+                context.delete(record)
                 changed = true
             }
             if let want, !run.actions.contains(where: { $0.actionId == want.id }) {

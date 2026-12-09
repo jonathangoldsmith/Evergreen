@@ -168,18 +168,51 @@ struct LearningTests {
         #expect(model.appliedActions.allSatisfy { !model.isLearned($0) })
     }
 
-    /// The memory refuses an id it was told to forget, so each answer has its own.
+    /// The memory refuses an id it was told to forget, so each answer has its
+    /// own. And the forgotten move leaves no record behind, so the same answer
+    /// moves the same workout again.
     @Test func afterForgettingTheSameAnswerCanBeGivenAgain() async throws {
         let memory = try MemoryEngineTests.engine()
         let model = try Self.model(memory)
         await model.refreshLearned()
         let item = try Self.upcomingRun(model)
-        let question = try #require(UsualQuestion(item: item, movedTo: item.slot.start.addingTimeInterval(3600), calendar: model.calendar))
+        let picked = item.slot.start.addingTimeInterval(3600)
+        let question = try #require(UsualQuestion(item: item, movedTo: picked, calendar: model.calendar))
         #expect(await model.sayUsually(question))
+        #expect(model.plan.first { $0.id == item.id }?.slot.start == picked)
         #expect(await model.forget(try #require(model.usualTimes.first)))
         #expect(model.usualTimes.isEmpty)
+        #expect(model.plan.first { $0.id == item.id }?.slot.start == item.slot.start)
+        #expect(model.appliedActions.allSatisfy { !model.isLearned($0) })
         #expect(await model.sayUsually(question))
         #expect(model.usualTimes.count == 1)
+        #expect(model.plan.first { $0.id == item.id }?.slot.start == picked)
+    }
+
+    /// A usual time that can't be used for a while (its hour got busy) comes
+    /// back when it can, but one the person put back stays put back.
+    @Test func aLearnedMoveComesBackWhenItIsWantedAgainUnlessItWasPutBack() async throws {
+        let memory = try MemoryEngineTests.engine()
+        let model = try Self.model(memory)
+        let item = try Self.upcomingRun(model)
+        let picked = item.slot.start.addingTimeInterval(3600)
+        #expect(await Self.teach(memory, model, about: item, movedTo: picked))
+        await model.refreshLearned()
+        let wanted = model.appliedActions.filter(model.isLearned)
+        #expect(wanted.count == 1)
+
+        #expect(model.reconcileLearned([], among: [item]))
+        model.save()
+        #expect(model.plan.first { $0.id == item.id }?.slot.start == item.slot.start)
+        #expect(model.reconcileLearned(wanted, among: [item]))
+        model.save()
+        #expect(model.plan.first { $0.id == item.id }?.slot.start == picked)
+
+        model.putBack(try #require(model.plan.first { $0.id == item.id }))
+        #expect(model.reconcileLearned([], among: [item]) == false)
+        #expect(model.reconcileLearned(wanted, among: [item]) == false)
+        model.save()
+        #expect(model.plan.first { $0.id == item.id }?.slot.start == item.slot.start)
     }
 }
 
