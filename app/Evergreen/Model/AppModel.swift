@@ -31,7 +31,12 @@ final class AppModel {
     /// On the phone's real notification center in the app; tests pass one on a fake center.
     @ObservationIgnored let notifier: Notifier
     /// Tony's memory bundle in JavaScriptCore; nil if it doesn't load.
-    @ObservationIgnored private let memory = MemoryEngine.standard()
+    @ObservationIgnored let memory: MemoryEngine?
+    /// The usual times the memory holds, for Your data and the change sheet (learning loop).
+    var usualTimes: [MemoryEngine.Usual] = []
+    /// Set when a demo person's run starts over (a new day, a switch, a reset): the
+    /// next refresh forgets what they were taught, so a rehearsal can't move a scripted plan.
+    @ObservationIgnored var demoLearningIsStale = false
     /// The app's Amplitude client, made once in the app entry; nil without a key.
     @ObservationIgnored private var amplitude: Amplitude?
     @ObservationIgnored private let amplitudeKey: String?
@@ -97,9 +102,11 @@ final class AppModel {
     /// The accountability buddy as the harness last said (range plan item 22).
     var buddyStatus: BuddyClient.Status?
 
-    init(context: ModelContext, amplitudeKey: String? = nil, notifier: Notifier = Notifier()) {
+    init(context: ModelContext, amplitudeKey: String? = nil, memory: MemoryEngine? = MemoryEngine.standard(),
+         notifier: Notifier = Notifier()) {
         self.context = context
         self.amplitudeKey = amplitudeKey
+        self.memory = memory
         self.notifier = notifier
         let today = Calendar.current.startOfDay(for: Date())
         let saved = (try? context.fetch(FetchDescriptor<Run>()))?.first
@@ -119,6 +126,7 @@ final class AppModel {
             // A new day is a new story day. A demo person's run starts over; a
             // real person's decisions carry on (eng review D4).
             run.startDay(today, keepingHistory: persona.key.isReal, in: context)
+            demoLearningIsStale = true
         } else {
             response = run.lastResponse.flatMap { try? JSONDecoder.contract.decode(TickResponse.self, from: $0) }
         }
@@ -207,8 +215,9 @@ final class AppModel {
     /// Newest first.
     var feed: [AgentAction] { appliedActions.reversed() }
 
-    /// The one card on Today: the latest action that's still in effect.
-    var latestAction: AgentAction? { feed.first { !isUndone($0) } }
+    /// The one card on Today: the latest action that's still in effect. A
+    /// learned move shows on its row and never takes the card (learning loop, D11).
+    var latestAction: AgentAction? { feed.first { !isUndone($0) && !isLearned($0) } }
 
     /// A purchase as of its newest action still in effect. Each state change is
     /// its own action (the phone ignores known ids), so the trail folds here.
@@ -281,6 +290,8 @@ final class AppModel {
         // Runna run reads as a meeting, and it moved Evergreen's run (with a
         // notification) mid-onboarding. `completeOnboarding` ticks first.
         guard onboarded else { return }
+        // Before the snapshot, so the calendar rule sees a learned time, not the old one.
+        await refreshLearned()
         recordUnansweredWeeks()
         uploadRangeWeek()
         Task { await outbox.flush() }
@@ -333,6 +344,9 @@ final class AppModel {
         }
         amplitude?.configuration.optOut = !mayUpload
     }
+
+    /// Whether a memory tap may stage Amplitude events: the same test a sync uses for its sink.
+    var sendsMemoryEvents: Bool { mayUpload && amplitude != nil }
 
     /// Rolls the person's memory and sends its staged events to Amplitude when
     /// a key is set and uploads are allowed (memory-agent/docs/AMPLITUDE.md,
@@ -643,11 +657,37 @@ final class AppModel {
         run.actions.append(record)
     }
 
+    /// Brings the learned moves on `items` in line with what the memory wants
+    /// now: records a wanted one once, and removes one the memory no longer
+    /// asks for, so the same answer given again (or a time that is free
+    /// again) records it afresh. A learned move the person put back keeps its
+    /// undone record, so it is never recorded again. True when anything changed.
+    func reconcileLearned(_ wanted: [AgentAction], among items: [PlanItem]) -> Bool {
+        var changed = false
+        for item in items {
+            let want = wanted.first { $0.planItemId == item.id }
+            let stale = run.actions.filter {
+                $0.planItemId == item.id && $0.actionId.hasPrefix(Self.learnedPrefix) && !$0.undone && $0.actionId != want?.id
+            }
+            for record in stale {
+                run.actions.removeAll { $0 === record }
+                context.delete(record)
+                changed = true
+            }
+            if let want, !run.actions.contains(where: { $0.actionId == want.id }) {
+                record(want)
+                changed = true
+            }
+        }
+        return changed
+    }
+
     /// Drops the day's actions, logged workouts, points and clock. The person
     /// and onboarding stay.
     private func clearRun(storyDay: Date) {
         run.startDay(storyDay, keepingHistory: false, in: context)
         response = nil
+        demoLearningIsStale = true
     }
 
     /// Saves the run, refreshes what views read, then brings the

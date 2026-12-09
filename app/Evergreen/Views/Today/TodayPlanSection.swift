@@ -34,7 +34,7 @@ struct TodayPlanSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(model.calendarAccess == .on ? "On your calendar · tap one to move it" : "This week · tap one to move it")
+            Text(model.calendarAccess == .on ? "On your calendar · tap one to change it" : "This week · tap one to change it")
                 .font(.footnote)
                 .foregroundStyle(Theme.textMuted)
                 .accessibilityAddTraits(.isHeader)

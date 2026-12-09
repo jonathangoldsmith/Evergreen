@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// One planned workout: the day (with a "Moved" badge when the agent moved
-/// it), what and how long, and the time. Tapping an upcoming one picks another
-/// time. Missed ones are muted, never red (design D7).
+/// it), what and how long, and the time. Tapping an upcoming one opens the
+/// change sheet. Missed ones are muted, never red (design D7).
 struct PlanRow: View {
     let item: PlanItem
 
@@ -14,7 +14,7 @@ struct PlanRow: View {
         if canMove {
             Button(action: pick) { row(showsChevron: true) }
                 .buttonStyle(RowPressStyle())
-                .accessibilityHint("Picks another time")
+                .accessibilityHint("Changes this workout")
                 .pickAnotherTime(for: item, isPresented: $picking)
         } else {
             row(showsChevron: false)

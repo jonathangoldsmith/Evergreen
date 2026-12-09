@@ -78,6 +78,88 @@ actor MemoryEngine {
         return finish(user, report)
     }
 
+    // MARK: Usual times (learning loop, part 1)
+
+    /// A planned workout as the draft reads it. Times carry the phone's offset.
+    struct Row: Sendable, Equatable {
+        var id: String
+        var activityType: String
+        var start: String
+        var end: String
+    }
+
+    /// A stretch the draft must keep clear.
+    struct Span: Sendable, Equatable {
+        var start: String
+        var end: String
+    }
+
+    /// A usual time: a workout planned in this weekday (1 = Monday) and hour
+    /// moves to `picked` ("08:30").
+    struct Usual: Sendable, Equatable, Identifiable {
+        var weekday: Int
+        var hour: Int
+        var picked: String
+        var reason: String
+        var id: String { "\(weekday)-\(hour)" }
+    }
+
+    struct Change: Sendable, Equatable {
+        var id: String
+        var start: String
+        var end: String
+    }
+
+    struct Draft: Sendable, Equatable {
+        var changes: [Change] = []
+        var learned: [Usual] = []
+    }
+
+    /// A "Usually" answer with the time the person picked. False when the
+    /// memory didn't store it. `sending` stages its Amplitude events for the
+    /// next sync.
+    func tap(personaKey: String, recId: String, activityType: String, weekday: Int, hour: Int,
+             reason: String, picked: String, now: Date, sending: Bool) -> Bool {
+        setSending(sending)
+        // The memory's tap time is UTC with a Z, which is this formatter's default.
+        let answer = call("memoryTap", [
+            "root": root, "user": userId(personaKey), "recId": recId, "activityType": activityType,
+            "weekday": weekday, "hour": hour, "action": "declined", "reason": reason, "picked": picked,
+            "now": ISO8601DateFormatter().string(from: now),
+        ])
+        return answer["written"] as? Bool == true
+    }
+
+    /// The planned workouts a usual time moves, and the usual times held. Nil
+    /// when the memory can't answer.
+    func draft(personaKey: String, plan: [Row], busy: [Span], now: String, timeZone: String) -> Draft? {
+        let answer = call("memoryDraft", [
+            "root": root, "user": userId(personaKey), "now": now, "timeZone": timeZone,
+            "plan": plan.map { ["id": $0.id, "activity": $0.activityType, "start": $0.start, "end": $0.end] },
+            "busy": busy.map { ["start": $0.start, "end": $0.end] },
+        ])
+        guard answer["ok"] as? Bool == true else { return nil }
+        let changes = (answer["changes"] as? [[String: Any]] ?? []).compactMap { row -> Change? in
+            guard let id = row["id"] as? String, let start = row["start"] as? String, let end = row["end"] as? String
+            else { return nil }
+            return Change(id: id, start: start, end: end)
+        }
+        let learned = (answer["learned"] as? [[String: Any]] ?? []).compactMap { row -> Usual? in
+            guard let weekday = row["weekday"] as? Int, let hour = row["hour"] as? Int,
+                  let picked = row["picked"] as? String, let reason = row["reason"] as? String
+            else { return nil }
+            return Usual(weekday: weekday, hour: hour, picked: picked, reason: reason)
+        }
+        return Draft(changes: changes, learned: learned)
+    }
+
+    /// Forgets the usual time for one weekday and hour. False when there was
+    /// none, or it couldn't be removed.
+    func forgetUsual(personaKey: String, weekday: Int, hour: Int) -> Bool {
+        let answer = call("memoryForget", ["root": root, "user": userId(personaKey), "what": "usual", "weekday": weekday, "hour": hour])
+        return answer["ok"] as? Bool == true
+    }
+
     // MARK: Steps
 
     private func roll(_ user: String, snapshot: [String: Any], now: String, into report: inout Report) -> Bool {
@@ -132,7 +214,7 @@ actor MemoryEngine {
         }
     }
 
-    /// Calls one of the bundle's six functions: one JSON string in, one out.
+    /// Calls one of the bundle's seven functions: one JSON string in, one out.
     private func call(_ name: String, _ args: [String: Any]) -> [String: Any] {
         guard let function = context.objectForKeyedSubscript(name),
               let json = try? JSONSerialization.data(withJSONObject: args),

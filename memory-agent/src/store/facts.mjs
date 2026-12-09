@@ -162,8 +162,11 @@ const fact = (kind, text, fields = {}) => mint({ cls: 'fact', kind, text, key: t
 
 export const F = Object.freeze({
   tap: (a) => {
-    const { recId: id, activity, weekday, hour, reason } = a ?? {};
-    return fact('tap', `Declined 1 ${member(activity, ACTIVITIES, 'activity')} suggested for ${slotText(weekday, hour)} as ${REASONS[key(reason, REASONS, 'reason')]} (recommendation ${recId(id)})`, { reason, key: `tap:${id}` });
+    const { recId: id, activity, weekday, hour, reason, picked } = a ?? {};
+    // `picked` is the time of day the person moved the workout to, when they said so: "08:30".
+    if (picked !== undefined && picked !== null && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(picked)) bad('picked');
+    const moved = picked ? `, moved to ${picked}` : '';
+    return fact('tap', `Declined 1 ${member(activity, ACTIVITIES, 'activity')} suggested for ${slotText(weekday, hour)} as ${REASONS[key(reason, REASONS, 'reason')]}${moved} (recommendation ${recId(id)})`, { reason, key: `tap:${id}` });
   },
   // A decline with no reason (one tap on the watch): one outcome per recommendation id, never counted towards a standing entry.
   decline: (a) => {
@@ -306,8 +309,8 @@ const slotsOf = (str) => str.split('; ').map((s) => ({ weekday: DAYS.indexOf(s.s
 const STAND = `Declined (\\d{1,4}) suggestions as (${WORDS})(?: since (\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z))? \\((?:latest \\d: )?(${SLOTS})\\)`;
 const LEFT = '(?: \\((\\d{1,3}) forgotten days? left out\\))?$';
 const PARSERS = [
-  [new RegExp(`^Declined 1 (${ACTIVITIES.join('|')}) suggested for (${DAY}) (\\d\\d):00 as (${WORDS}) \\(recommendation (${REC})\\)$`),
-    (m) => F.tap({ recId: m[5], activity: m[1], weekday: DAYS.indexOf(m[2]) + 1, hour: Number(m[3]), reason: reasonKey(m[4]) })],
+  [new RegExp(`^Declined 1 (${ACTIVITIES.join('|')}) suggested for (${DAY}) (\\d\\d):00 as (${WORDS})(?:, moved to (\\d\\d:\\d\\d))? \\(recommendation (${REC})\\)$`),
+    (m) => F.tap({ recId: m[6], activity: m[1], weekday: DAYS.indexOf(m[2]) + 1, hour: Number(m[3]), reason: reasonKey(m[4]), picked: m[5] })],
   [new RegExp(`^Declined 1 (${ACTIVITIES.join('|')}) suggested for (${DAY}) (\\d\\d):00 \\(recommendation (${REC}), no reason given\\)$`),
     (m) => F.decline({ recId: m[4], activity: m[1], weekday: DAYS.indexOf(m[2]) + 1, hour: Number(m[3]) })],
   [new RegExp(`^Earlier: (\\d{1,8}) (accepts|declines with no reason given|declines as (${WORDS}))$`),
@@ -385,6 +388,6 @@ export function parseStanding(text) {
   return m ? { reason: reasonKey(m[2]), count: Number(m[1]), since: m[3] ?? null, slots: slotsOf(m[4]) } : null;
 }
 export function parseTap(text) {
-  const m = new RegExp(`^Declined 1 (${ACTIVITIES.join('|')}) suggested for (${DAY}) (\\d\\d):00 as (${WORDS}) \\((?:recommendation )(${REC})\\)$`).exec(text);
-  return m ? { activity: m[1], weekday: DAYS.indexOf(m[2]) + 1, hour: Number(m[3]), reason: reasonKey(m[4]), recId: m[5] } : null;
+  const m = new RegExp(`^Declined 1 (${ACTIVITIES.join('|')}) suggested for (${DAY}) (\\d\\d):00 as (${WORDS})(?:, moved to (\\d\\d:\\d\\d))? \\((?:recommendation )(${REC})\\)$`).exec(text);
+  return m ? { activity: m[1], weekday: DAYS.indexOf(m[2]) + 1, hour: Number(m[3]), reason: reasonKey(m[4]), recId: m[6], ...(m[5] ? { picked: m[5] } : {}) } : null;
 }

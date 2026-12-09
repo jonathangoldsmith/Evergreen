@@ -33,6 +33,7 @@ struct YourDataView: View {
                     }
                 }
                 .listRowBackground(Theme.card)
+                LearnedSection()
                 BrakeSettingsSection(editing: $editing)
                 CoachSection()
                 BuddySection()

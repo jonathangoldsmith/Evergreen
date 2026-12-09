@@ -6,20 +6,20 @@ const EARLIER = 60 * MINUTE;
 const LATER = 90 * MINUTE;
 const WEEKDAY = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
 
-function readTime(value) {
+export function readTime(value) {
   const parsed = parseTimestamp(value);
   if (!parsed) throw new TypeError('invalid calendar timestamp');
   return parsed.ms;
 }
 
-function bounds(row) {
+export function bounds(row) {
   const start = readTime(row.start);
   const end = readTime(row.end);
   if (end <= start) throw new RangeError('calendar interval must have positive duration');
   return { start, end };
 }
 
-function clock(timeZone) {
+export function clock(timeZone) {
   const dateFormat = new Intl.DateTimeFormat('en-US', {
     timeZone, year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short',
     hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZoneName: 'longOffset',
@@ -34,9 +34,9 @@ function clock(timeZone) {
   };
 }
 
-const overlaps = (a, b) => a.start < b.end && a.end > b.start;
+export const overlaps = (a, b) => a.start < b.end && a.end > b.start;
 const two = (n) => String(n).padStart(2, '0');
-const toLocal = (parts, ms) => {
+export const toLocal = (parts, ms) => {
   const { date, hour, minute, second, offset } = parts;
   const fraction = new Date(ms).getUTCMilliseconds();
   const decimal = fraction ? `.${String(fraction).padStart(3, '0')}` : '';

@@ -26,6 +26,7 @@ Constructors make facts; lines re-render.
 | today | `On 2026-11-17: 1 counted workout (10 minutes or more) and 45.94 workout minutes.` | rolling |
 
 - After a change: `Declined 2 suggestions as too early since 2026-11-18T17:00:00.000Z (Wed 07:00; Fri 06:00)`.
+- A tap can keep the time the person picked: `Declined 1 run suggested for Wed 07:00 as too early, moved to 08:30 (recommendation rec_00000001)`. The latest such tap for each weekday and hour is never folded (`docs/PREFERENCE.md`).
 - Engine sentences (`F.computed({ id, text })`): today, week (rolling); load, regularity, body (profile); text must match the engine template.
 - One value per key; standing, change, history store-derived; canonical order.
 - The average is workouts/4; left-out days count as unlogged.

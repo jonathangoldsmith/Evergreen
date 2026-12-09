@@ -1,0 +1,362 @@
+{
+  "about": "Usual times: a 'Usually' answer that carries the time the person picked, and the plan rows it moves. The phone's rule (memory-agent/src/memory/usual-times.mjs) and the harness's copy (harness/harness/recommend/workouts.py) both run every case. 'lines' are the answers in effect, as the memory writes them.",
+  "now": "2026-11-23T09:00:00-08:00",
+  "timeZone": "America/Los_Angeles",
+  "cases": [
+    {
+      "name": "one answer moves the run to the picked time",
+      "taps": [
+        {
+          "recId": "rec_00000001",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_early",
+          "now": "2026-11-11T12:00:00.000Z",
+          "picked": "08:30"
+        }
+      ],
+      "lines": [
+        "Declined 1 run suggested for Wed 07:00 as too early, moved to 08:30 (recommendation rec_00000001)"
+      ],
+      "busy": [],
+      "plan": [
+        {
+          "id": "wed",
+          "activity": "Running",
+          "start": "2026-11-25T07:00:00-08:00",
+          "end": "2026-11-25T07:45:00-08:00"
+        }
+      ],
+      "changes": [
+        {
+          "id": "wed",
+          "start": "2026-11-25T08:30:00-08:00",
+          "end": "2026-11-25T09:15:00-08:00"
+        }
+      ]
+    },
+    {
+      "name": "too late moves the run to the earlier picked time",
+      "taps": [
+        {
+          "recId": "rec_00000001",
+          "activity": "run",
+          "weekday": 4,
+          "hour": 18,
+          "action": "declined",
+          "reason": "too_late",
+          "now": "2026-11-11T12:00:00.000Z",
+          "picked": "17:00"
+        }
+      ],
+      "lines": [
+        "Declined 1 run suggested for Thu 18:00 as too late, moved to 17:00 (recommendation rec_00000001)"
+      ],
+      "busy": [],
+      "plan": [
+        {
+          "id": "thu",
+          "activity": "Running",
+          "start": "2026-11-26T18:00:00-08:00",
+          "end": "2026-11-26T18:30:00-08:00"
+        }
+      ],
+      "changes": [
+        {
+          "id": "thu",
+          "start": "2026-11-26T17:00:00-08:00",
+          "end": "2026-11-26T17:30:00-08:00"
+        }
+      ]
+    },
+    {
+      "name": "an answer without a picked time changes nothing",
+      "taps": [
+        {
+          "recId": "rec_00000001",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_early",
+          "now": "2026-11-11T12:00:00.000Z"
+        }
+      ],
+      "lines": [],
+      "busy": [],
+      "plan": [
+        {
+          "id": "wed",
+          "activity": "Running",
+          "start": "2026-11-25T07:00:00-08:00",
+          "end": "2026-11-25T07:45:00-08:00"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "name": "the latest answer for a weekday and hour wins",
+      "taps": [
+        {
+          "recId": "rec_00000001",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_early",
+          "now": "2026-11-11T12:00:00.000Z",
+          "picked": "08:30"
+        },
+        {
+          "recId": "rec_00000002",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_early",
+          "now": "2026-11-12T12:00:00.000Z",
+          "picked": "09:00"
+        }
+      ],
+      "lines": [
+        "Declined 1 run suggested for Wed 07:00 as too early, moved to 09:00 (recommendation rec_00000002)"
+      ],
+      "busy": [],
+      "plan": [
+        {
+          "id": "wed",
+          "activity": "Running",
+          "start": "2026-11-25T07:00:00-08:00",
+          "end": "2026-11-25T07:45:00-08:00"
+        }
+      ],
+      "changes": [
+        {
+          "id": "wed",
+          "start": "2026-11-25T09:00:00-08:00",
+          "end": "2026-11-25T09:45:00-08:00"
+        }
+      ]
+    },
+    {
+      "name": "a second move of the learned time follows on",
+      "taps": [
+        {
+          "recId": "rec_00000001",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_early",
+          "now": "2026-11-11T12:00:00.000Z",
+          "picked": "08:30"
+        },
+        {
+          "recId": "rec_00000002",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 8,
+          "action": "declined",
+          "reason": "too_early",
+          "now": "2026-11-12T12:00:00.000Z",
+          "picked": "10:00"
+        }
+      ],
+      "lines": [
+        "Declined 1 run suggested for Wed 07:00 as too early, moved to 08:30 (recommendation rec_00000001)",
+        "Declined 1 run suggested for Wed 08:00 as too early, moved to 10:00 (recommendation rec_00000002)"
+      ],
+      "busy": [],
+      "plan": [
+        {
+          "id": "wed",
+          "activity": "Running",
+          "start": "2026-11-25T07:00:00-08:00",
+          "end": "2026-11-25T07:45:00-08:00"
+        }
+      ],
+      "changes": [
+        {
+          "id": "wed",
+          "start": "2026-11-25T10:00:00-08:00",
+          "end": "2026-11-25T10:45:00-08:00"
+        }
+      ]
+    },
+    {
+      "name": "moving it back ends where the person last put it",
+      "taps": [
+        {
+          "recId": "rec_00000001",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_early",
+          "now": "2026-11-11T12:00:00.000Z",
+          "picked": "08:30"
+        },
+        {
+          "recId": "rec_00000002",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 8,
+          "action": "declined",
+          "reason": "too_late",
+          "now": "2026-11-12T12:00:00.000Z",
+          "picked": "07:00"
+        }
+      ],
+      "lines": [
+        "Declined 1 run suggested for Wed 07:00 as too early, moved to 08:30 (recommendation rec_00000001)",
+        "Declined 1 run suggested for Wed 08:00 as too late, moved to 07:00 (recommendation rec_00000002)"
+      ],
+      "busy": [],
+      "plan": [
+        {
+          "id": "wed",
+          "activity": "Running",
+          "start": "2026-11-25T07:00:00-08:00",
+          "end": "2026-11-25T07:45:00-08:00"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "name": "a busy time at the picked time leaves the run where it is",
+      "taps": [
+        {
+          "recId": "rec_00000001",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_early",
+          "now": "2026-11-11T12:00:00.000Z",
+          "picked": "08:30"
+        }
+      ],
+      "lines": [
+        "Declined 1 run suggested for Wed 07:00 as too early, moved to 08:30 (recommendation rec_00000001)"
+      ],
+      "busy": [
+        {
+          "start": "2026-11-25T08:45:00-08:00",
+          "end": "2026-11-25T09:00:00-08:00"
+        }
+      ],
+      "plan": [
+        {
+          "id": "wed",
+          "activity": "Running",
+          "start": "2026-11-25T07:00:00-08:00",
+          "end": "2026-11-25T07:45:00-08:00"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "name": "a run under a calendar event is left to the calendar rule",
+      "taps": [
+        {
+          "recId": "rec_00000001",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_early",
+          "now": "2026-11-11T12:00:00.000Z",
+          "picked": "08:30"
+        }
+      ],
+      "lines": [
+        "Declined 1 run suggested for Wed 07:00 as too early, moved to 08:30 (recommendation rec_00000001)"
+      ],
+      "busy": [
+        {
+          "start": "2026-11-25T07:15:00-08:00",
+          "end": "2026-11-25T07:30:00-08:00"
+        }
+      ],
+      "plan": [
+        {
+          "id": "wed",
+          "activity": "Running",
+          "start": "2026-11-25T07:00:00-08:00",
+          "end": "2026-11-25T07:45:00-08:00"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "name": "a run on another weekday or in another hour stays",
+      "taps": [
+        {
+          "recId": "rec_00000001",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_early",
+          "now": "2026-11-11T12:00:00.000Z",
+          "picked": "08:30"
+        }
+      ],
+      "lines": [
+        "Declined 1 run suggested for Wed 07:00 as too early, moved to 08:30 (recommendation rec_00000001)"
+      ],
+      "busy": [],
+      "plan": [
+        {
+          "id": "thu",
+          "activity": "Running",
+          "start": "2026-11-26T07:00:00-08:00",
+          "end": "2026-11-26T07:45:00-08:00"
+        },
+        {
+          "id": "wed",
+          "activity": "Running",
+          "start": "2026-11-25T09:00:00-08:00",
+          "end": "2026-11-25T09:45:00-08:00"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "name": "a start inside the hour still moves",
+      "taps": [
+        {
+          "recId": "rec_00000001",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_early",
+          "now": "2026-11-11T12:00:00.000Z",
+          "picked": "08:30"
+        }
+      ],
+      "lines": [
+        "Declined 1 run suggested for Wed 07:00 as too early, moved to 08:30 (recommendation rec_00000001)"
+      ],
+      "busy": [],
+      "plan": [
+        {
+          "id": "wed",
+          "activity": "Running",
+          "start": "2026-11-25T07:15:00-08:00",
+          "end": "2026-11-25T08:00:00-08:00"
+        }
+      ],
+      "changes": [
+        {
+          "id": "wed",
+          "start": "2026-11-25T08:30:00-08:00",
+          "end": "2026-11-25T09:15:00-08:00"
+        }
+      ]
+    }
+  ]
+}

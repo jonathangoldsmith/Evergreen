@@ -452,8 +452,10 @@
   var fact = (kind, text, fields = {}) => mint({ cls: "fact", kind, text, key: text, ...fields });
   var F = Object.freeze({
     tap: (a) => {
-      const { recId: id, activity, weekday, hour, reason } = a ?? {};
-      return fact("tap", `Declined 1 ${member(activity, ACTIVITIES, "activity")} suggested for ${slotText(weekday, hour)} as ${REASONS[key(reason, REASONS, "reason")]} (recommendation ${recId(id)})`, { reason, key: `tap:${id}` });
+      const { recId: id, activity, weekday, hour, reason, picked } = a ?? {};
+      if (picked !== void 0 && picked !== null && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(picked)) bad("picked");
+      const moved = picked ? `, moved to ${picked}` : "";
+      return fact("tap", `Declined 1 ${member(activity, ACTIVITIES, "activity")} suggested for ${slotText(weekday, hour)} as ${REASONS[key(reason, REASONS, "reason")]}${moved} (recommendation ${recId(id)})`, { reason, key: `tap:${id}` });
     },
     // A decline with no reason (one tap on the watch): one outcome per recommendation id, never counted towards a standing entry.
     decline: (a) => {
@@ -618,8 +620,8 @@
   var LEFT = "(?: \\((\\d{1,3}) forgotten days? left out\\))?$";
   var PARSERS = [
     [
-      new RegExp(`^Declined 1 (${ACTIVITIES.join("|")}) suggested for (${DAY}) (\\d\\d):00 as (${WORDS}) \\(recommendation (${REC})\\)$`),
-      (m) => F.tap({ recId: m[5], activity: m[1], weekday: DAYS.indexOf(m[2]) + 1, hour: Number(m[3]), reason: reasonKey(m[4]) })
+      new RegExp(`^Declined 1 (${ACTIVITIES.join("|")}) suggested for (${DAY}) (\\d\\d):00 as (${WORDS})(?:, moved to (\\d\\d:\\d\\d))? \\(recommendation (${REC})\\)$`),
+      (m) => F.tap({ recId: m[6], activity: m[1], weekday: DAYS.indexOf(m[2]) + 1, hour: Number(m[3]), reason: reasonKey(m[4]), picked: m[5] })
     ],
     [
       new RegExp(`^Declined 1 (${ACTIVITIES.join("|")}) suggested for (${DAY}) (\\d\\d):00 \\(recommendation (${REC}), no reason given\\)$`),
@@ -726,8 +728,8 @@
     return m ? { reason: reasonKey(m[2]), count: Number(m[1]), since: m[3] ?? null, slots: slotsOf(m[4]) } : null;
   }
   function parseTap(text) {
-    const m = new RegExp(`^Declined 1 (${ACTIVITIES.join("|")}) suggested for (${DAY}) (\\d\\d):00 as (${WORDS}) \\((?:recommendation )(${REC})\\)$`).exec(text);
-    return m ? { activity: m[1], weekday: DAYS.indexOf(m[2]) + 1, hour: Number(m[3]), reason: reasonKey(m[4]), recId: m[5] } : null;
+    const m = new RegExp(`^Declined 1 (${ACTIVITIES.join("|")}) suggested for (${DAY}) (\\d\\d):00 as (${WORDS})(?:, moved to (\\d\\d:\\d\\d))? \\((?:recommendation )(${REC})\\)$`).exec(text);
+    return m ? { activity: m[1], weekday: DAYS.indexOf(m[2]) + 1, hour: Number(m[3]), reason: reasonKey(m[4]), recId: m[6], ...m[5] ? { picked: m[5] } : {} } : null;
   }
 
   // src/store/validate.mjs
@@ -1781,6 +1783,8 @@
     if (entries.length <= FEEDBACK_KEEP) return true;
     const kept = new Set(entries.slice(-FEEDBACK_KEEP));
     for (const r of Object.keys(REASONS)) for (const e of entries.filter((x) => x.fact.kind === "tap" && x.code === r).slice(-SHOWN_TAPS)) kept.add(e);
+    const usual = new Map(entries.map((e) => [e, e.fact.kind === "tap" ? parseTap(e.fact.text) : null]).filter(([, t2]) => t2?.picked).map(([e, t2]) => [`${t2.weekday}:${t2.hour}`, e]));
+    for (const e of usual.values()) kept.add(e);
     const old = entries.filter((e) => !kept.has(e));
     if (old.length === 0) return true;
     let out = { facts: doc.facts.filter((f) => !old.some((e) => e.fact === f)), sources: doc.sources.filter((x) => !old.some((e) => x.text.startsWith(`[S${e.id}] `))) };
@@ -1791,7 +1795,7 @@
     }
     return store.replaceFacts(FEEDBACK_FILE, out.facts, out.sources);
   }
-  function recordFeedbackImpl(store, { recId: recId2, activity, weekday, hour, action, reason, now } = {}) {
+  function recordFeedbackImpl(store, { recId: recId2, activity, weekday, hour, action, reason, picked, now } = {}) {
     const no = (why, extra = {}) => ({ written: false, promoted: null, why, ...extra });
     if (action !== "accepted" && action !== "declined") return no("action must be accepted or declined");
     const absent = reason === void 0 || reason === null;
@@ -1806,7 +1810,7 @@
         fact2 = (action === "accepted" ? F.accept : F.decline)({ recId: recId2, activity, weekday, hour });
         src = S.accept({ recId: recId2, at });
       } else {
-        fact2 = F.tap({ recId: recId2, activity, weekday, hour, reason });
+        fact2 = F.tap({ recId: recId2, activity, weekday, hour, reason, picked });
         src = S.tap({ recId: recId2, reason, at });
       }
     } catch (e) {
@@ -2827,6 +2831,106 @@
     }
   }
 
+  // src/memory/calendar-agent.mjs
+  var MINUTE = 6e4;
+  var STEP = 15 * MINUTE;
+  var EARLIER = 60 * MINUTE;
+  var LATER = 90 * MINUTE;
+  var WEEKDAY = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6, Sun: 7 };
+  function readTime(value) {
+    const parsed = parseTimestamp(value);
+    if (!parsed) throw new TypeError("invalid calendar timestamp");
+    return parsed.ms;
+  }
+  function bounds(row) {
+    const start = readTime(row.start);
+    const end = readTime(row.end);
+    if (end <= start) throw new RangeError("calendar interval must have positive duration");
+    return { start, end };
+  }
+  function clock(timeZone) {
+    const dateFormat = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      weekday: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+      timeZoneName: "longOffset"
+    });
+    return (ms) => {
+      const p = Object.fromEntries(dateFormat.formatToParts(ms).map(({ type, value }) => [type, value]));
+      return {
+        date: `${p.year}-${p.month}-${p.day}`,
+        weekday: WEEKDAY[p.weekday],
+        hour: Number(p.hour),
+        minute: Number(p.minute),
+        second: Number(p.second),
+        offset: p.timeZoneName === "GMT" ? "Z" : p.timeZoneName.slice(3)
+      };
+    };
+  }
+  var overlaps = (a, b) => a.start < b.end && a.end > b.start;
+  var two = (n) => String(n).padStart(2, "0");
+  var toLocal = (parts, ms) => {
+    const { date, hour, minute, second, offset } = parts;
+    const fraction = new Date(ms).getUTCMilliseconds();
+    const decimal = fraction ? `.${String(fraction).padStart(3, "0")}` : "";
+    return `${date}T${two(hour)}:${two(minute)}:${two(second)}${decimal}${offset}`;
+  };
+
+  // src/memory/usual-times.mjs
+  var MINUTE2 = 6e4;
+  var MAX_HOPS = 4;
+  var slotKey = (weekday, hour) => `${weekday}:${hour}`;
+  var pickedTaps = (store) => {
+    const feedback = store.read("feedback");
+    return Object.keys(REASONS).flatMap((reason) => tapsOf(feedback, reason)).filter((t2) => t2.picked).sort((a, b) => a.at - b.at || (a.recId < b.recId ? -1 : a.recId > b.recId ? 1 : 0));
+  };
+  function usualTimes(store) {
+    if (!recover(store).ok) return { ok: false, error: "memory unavailable" };
+    const lines2 = new Map((store.read("feedback")?.facts ?? []).map((f) => [parseTap(f.text)?.recId, f.text]));
+    const latest = /* @__PURE__ */ new Map();
+    for (const t2 of pickedTaps(store)) latest.set(slotKey(t2.weekday, t2.hour), t2);
+    return { ok: true, usual: [...latest.values()].map(({ weekday, hour, picked, reason, recId: recId2 }) => ({ weekday, hour, picked, reason, line: lines2.get(recId2) })) };
+  }
+  function forgetUsual(store, weekday, hour) {
+    if (!recover(store).ok) return false;
+    const hits = pickedTaps(store).filter((t2) => t2.weekday === weekday && t2.hour === hour);
+    return hits.length > 0 && hits.every((t2) => forgetRecommendation(store, t2.recId));
+  }
+  function buildUsualDraft({ plan, busy = [], usual = [], now, timeZone }) {
+    const nowMs = readTime(now);
+    const local = clock(timeZone);
+    const busyBounds = busy.map(bounds);
+    const rows = plan.map((item) => ({ item, ...bounds(item) }));
+    const picked = new Map(usual.map((u) => [slotKey(u.weekday, u.hour), Number(u.picked.slice(0, 2)) * 60 + Number(u.picked.slice(3))]));
+    const changes = [];
+    for (const row of rows) {
+      if (row.start <= nowMs || busyBounds.some((block) => overlaps(row, block))) continue;
+      const day = local(row.start);
+      let start = row.start;
+      const seen = /* @__PURE__ */ new Set();
+      for (let hop = 0; hop < MAX_HOPS; hop++) {
+        const at = local(start);
+        const key2 = slotKey(at.weekday, at.hour);
+        if (!picked.has(key2) || seen.has(key2)) break;
+        seen.add(key2);
+        start += (picked.get(key2) - (at.hour * 60 + at.minute)) * MINUTE2;
+      }
+      const end = start + (row.end - row.start);
+      const from = local(start);
+      const to = local(end);
+      const reserved = [...busyBounds, ...rows.filter((other) => other !== row)];
+      if (start === row.start || start <= nowMs || from.date !== day.date || to.date !== day.date || from.hour < 6 || to.hour > 22 || to.hour === 22 && to.minute > 0 || reserved.some((block) => overlaps({ start, end }, block))) continue;
+      changes.push({ id: row.item.id, activity: row.item.activity, beforeStart: row.item.start, start: toLocal(from, start), end: toLocal(to, end) });
+    }
+    return changes;
+  }
+
   // src/amplitude/sha256.mjs
   var K = new Uint32Array([
     1116352408,
@@ -3585,7 +3689,8 @@
     type: (s, a) => forgetFactType(s, a.type),
     key: (s, a) => forgetFactKey(s, a.type, a.key),
     derived: (s, a) => forgetDerived(s, a.kind),
-    preference: (s, a) => forget(s, "preferences", a.prefix)
+    preference: (s, a) => forget(s, "preferences", a.prefix),
+    usual: (s, a) => forgetUsual(s, a.weekday, a.hour)
   };
   var outboxOf = (store, a) => {
     const io = globalThis.memoryIO;
@@ -3596,6 +3701,7 @@
     return { outStore, outbox: loaded.outbox ?? newOutbox(a.user), host: { hmac: io.hmac, secret: io.idSecret } };
   };
   var EVENT_ACTIVITY = { run: "Running", walk: "Walking", cycle: "Cycling", swim: "Swimming", strength: "TraditionalStrengthTraining", yoga: "Yoga", hike: "Hiking", row: "Rowing", elliptical: "Elliptical", hiit: "HighIntensityIntervalTraining", pilates: "Pilates", dance: "Dance" };
+  var ACTIVITY_WORD = { ...Object.fromEntries(Object.entries(EVENT_ACTIVITY).map(([word, type]) => [type, word])), FunctionalStrengthTraining: "strength" };
   var WEEKDAYS4 = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   var stage = (out, args) => {
     const r = commitStaged(out.outStore, out.outbox, { ...args, host: out.host, source: "phone" });
@@ -3618,7 +3724,8 @@
     }
     return { ...rolled, ...stage(out, { snapshot: a.snapshot, events }) };
   });
-  globalThis.memoryTap = (argsJson) => call(argsJson, (store, a) => {
+  globalThis.memoryTap = (argsJson) => call(argsJson, (store, given) => {
+    const a = given.activityType === void 0 ? given : { ...given, activity: ACTIVITY_WORD[given.activityType] };
     const tap = recordFeedback(store, a);
     const out = tap.written ? outboxOf(store, a) : null;
     if (!out) return tap;
@@ -3649,4 +3756,9 @@
     return r.ok ? { ok: true, left: r.outbox.events.length } : { ok: false, error: r.error };
   });
   globalThis.memoryPlannerText = (argsJson) => call(argsJson, (store) => plannerText(store));
+  globalThis.memoryDraft = (argsJson) => call(argsJson, (store, a) => {
+    const known = usualTimes(store);
+    if (!known.ok) return known;
+    return { ok: true, changes: buildUsualDraft({ plan: a.plan, busy: a.busy, usual: known.usual, now: a.now, timeZone: a.timeZone }), learned: known.usual };
+  });
 })();

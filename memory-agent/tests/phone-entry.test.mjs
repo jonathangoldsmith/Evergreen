@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import { MemoryStore, recordFeedback, forgetRecommendation, forgetFactKey } from '../src/store/index.mjs';
 import { rollDay } from '../src/memory/roll.mjs';
 import { plannerText } from '../src/memory/planner-text.mjs';
+import { usualTimes, buildUsualDraft } from '../src/memory/usual-times.mjs';
 import { makeMemoryIO } from './memory-io.mjs';
 
 const USER = `usr_${'d4'.repeat(8)}`;
@@ -31,10 +32,10 @@ const direct = () => {
   return { mem, store: new MemoryStore('/mem', USER, { io: mem.io }) };
 };
 
-test('the bundle is one script with no imports, and sets the six global functions', { skip }, () => {
+test('the bundle is one script with no imports, and sets the seven global functions', { skip }, () => {
   assert.ok(!/^\s*(import|export)\s/m.test(bundle));
   const { context } = phone();
-  for (const name of ['memoryRoll', 'memoryTap', 'memoryForget', 'memoryPlannerText', 'memoryFlush', 'memoryAck']) assert.equal(typeof context[name], 'function', name);
+  for (const name of ['memoryRoll', 'memoryTap', 'memoryForget', 'memoryPlannerText', 'memoryDraft', 'memoryFlush', 'memoryAck']) assert.equal(typeof context[name], 'function', name);
 });
 
 test('roll, tap, forget and planner text through the bundle equal the modules called directly', { skip }, () => {
@@ -59,4 +60,43 @@ test('failures come back as { ok: false, error } and never throw', { skip }, () 
   assert.equal(JSON.parse(context.memoryTap('not json')).ok, false);
   context.memoryIO = undefined;
   assert.equal(JSON.parse(context.memoryPlannerText(JSON.stringify(base))).ok, false);
+});
+
+const WED_RUN = { id: 'plan-me-2026-11-25-running', activity: 'Running', start: '2026-11-25T07:00:00-08:00', end: '2026-11-25T07:45:00-08:00' };
+const DRAFT = { plan: [WED_RUN], busy: [], now: '2026-11-23T09:00:00-08:00', timeZone: 'America/Los_Angeles' };
+const early = (n) => ({ recId: `rec_0000000${n}`, weekday: 3, hour: 7, action: 'declined', reason: 'too_early', now: `2026-11-1${n}T12:00:00.000Z` });
+
+test('one "Usually" answer with a picked time moves the matching workout, the same as the modules called directly', { skip }, () => {
+  const p = phone();
+  const d = direct();
+  assert.deepEqual(p.call('memoryDraft', DRAFT), { ok: true, changes: [], learned: [] });
+  assert.equal(p.call('memoryTap', { ...early(7), activityType: 'Running', picked: '08:30' }).written, true);
+  recordFeedback(d.store, { ...early(7), activity: 'run', picked: '08:30' });
+  assert.deepEqual(p.mem.dump('/mem'), d.mem.dump('/mem'));
+
+  const draft = p.call('memoryDraft', DRAFT);
+  const { usual } = usualTimes(d.store);
+  assert.deepEqual(draft.changes, buildUsualDraft({ ...DRAFT, usual }));
+  assert.deepEqual(draft.changes.map(({ id, start, end }) => ({ id, start, end })),
+    [{ id: WED_RUN.id, start: '2026-11-25T08:30:00-08:00', end: '2026-11-25T09:15:00-08:00' }]);
+  assert.deepEqual(draft.learned, [{ weekday: 3, hour: 7, picked: '08:30', reason: 'too_early',
+    line: 'Declined 1 run suggested for Wed 07:00 as too early, moved to 08:30 (recommendation rec_00000007)' }]);
+
+  assert.deepEqual(p.call('memoryForget', { what: 'usual', weekday: 3, hour: 7 }), { ok: true });
+  assert.deepEqual(p.call('memoryDraft', DRAFT), { ok: true, changes: [], learned: [] });
+  assert.equal(p.call('memoryTap', { ...early(8), activityType: 'Running', picked: '8:30' }).written, false);
+});
+
+test('a tap maps both HealthKit strength types and refuses an activity the memory has no word for', { skip }, () => {
+  const { call, mem } = phone();
+  assert.equal(call('memoryTap', { ...early(7), activityType: 'FunctionalStrengthTraining' }).written, true);
+  assert.match(JSON.stringify(mem.dump('/mem')), /Declined 1 strength suggested for Wed 07:00 as too early/);
+  assert.equal(call('memoryTap', { ...early(8), activityType: 'Curling' }).written, false);
+});
+
+test('a draft that cannot run comes back as { ok: false } and never throws', { skip }, () => {
+  const { call, context } = phone();
+  assert.equal(call('memoryDraft', { ...DRAFT, plan: [{ ...WED_RUN, end: WED_RUN.start }] }).ok, false);
+  context.memoryIO = undefined;
+  assert.equal(JSON.parse(context.memoryDraft(JSON.stringify({ ...base, ...DRAFT }))).ok, false);
 });

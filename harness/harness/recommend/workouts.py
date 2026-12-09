@@ -100,6 +100,43 @@ def memory_slots(mem: dict | None) -> dict[tuple[str, str], int]:
     return slots
 
 
+# The phone's rule for a usual time (memory-agent/src/memory/usual-times.mjs): a "Usually" answer carries the time the
+# person picked, and a session that starts in that weekday and hour moves there. contract/fixtures/preferences.json
+# runs against both copies, so a difference fails the tests.
+USUAL = re.compile(r"Declined 1 [\w ]+? suggested for (\w{3}) (\d\d):00 as [\w ]+?, moved to (\d\d):(\d\d) \(recommendation")
+MAX_HOPS = 4
+
+
+def usual_times(mem: dict | None) -> dict[tuple[str, int], int]:
+    """{(weekday, hour): minutes after midnight} from the answers in effect, as the phone's memory writes them:
+    'Declined 1 run suggested for Wed 07:00 as too early, moved to 08:30 (recommendation rec_…)'."""
+    texts = [(mem or {}).get("plannerText") or ""] + [f["text"] for f in (mem or {}).get("facts", [])]
+    return {(day, int(hour)): int(h) * 60 + int(m) for text in texts for day, hour, h, m in USUAL.findall(text)}
+
+
+def learned_start(start: datetime, end: datetime, usual: dict[tuple[str, int], int],
+                  busy: list[tuple[datetime, datetime]], others: list[tuple[datetime, datetime]], now: datetime) -> Optional[datetime]:
+    """Where a usual time moves a session, or None. A session under a busy time is left to the busy rule. When the
+    new hour has its own usual time, that one applies next (the person moved it again), a few hops at most."""
+    def overlaps(a: datetime, b: datetime, blocks: list[tuple[datetime, datetime]]) -> bool:
+        return any(s < b and a < e for s, e in blocks)
+
+    if start <= now or overlaps(start, end, busy):
+        return None
+    new, seen = start, set()
+    for _ in range(MAX_HOPS):
+        key = (WEEKDAYS[new.weekday()], new.hour)
+        if key not in usual or key in seen:
+            break
+        seen.add(key)
+        new = new.replace(hour=usual[key] // 60, minute=usual[key] % 60)
+    new_end = new + (end - start)
+    if (new == start or new <= now or new_end.date() != start.date() or new.hour < 6
+            or new_end > new_end.replace(hour=22, minute=0, second=0, microsecond=0) or overlaps(new, new_end, busy + others)):
+        return None
+    return new
+
+
 def usual_week(ws: list[dict], now: datetime) -> dict[int, dict]:
     """Per weekday: the usual activity, minutes and start hour over the last 4 weeks (days with ≥2 weeks of use)."""
     by_day: dict[int, list[dict]] = defaultdict(list)
@@ -204,9 +241,15 @@ def build(req: WorkoutsRequest) -> dict:
 
     # Busy times: move a session to just after an overlapping event (same day, before 21:00).
     tz = now.tzinfo
+    usual = usual_times(mem)
+    busy = [(b.start, b.end) for b in req.busy]
     for s in sessions:
         start = datetime.combine(s["date"], datetime.min.time(), tzinfo=tz).replace(hour=s["hour"])
         end = start + timedelta(minutes=max(s["minutes"], 1))
+        moved = None if s.get("race") else learned_start(start, end, usual, busy, [], now)
+        if moved:
+            s["tags"].append(f"moved to {moved:%H:%M}: you said {start:%H:%M} is usually too {'early' if moved > start else 'late'}")
+            start, end = moved, moved + (end - start)
         for b in req.busy:
             if b.start < end and start < b.end:
                 start = b.end.astimezone(tz)
@@ -379,6 +422,8 @@ def recommend(req: WorkoutsRequest) -> dict:
               "memoryUsed": used, "memorySource": plan["memorySource"], "historySource": plan["historySource"],
               "memoryAsOf": mem.get("asOf"), "live": source == "sie", "source": source,
               "condition": plan["condition"].model_dump() if plan["condition"] else None}
+    # The phone's memory is never kept: not the request's copy, and not the facts the plan used from it.
+    audit = {k: v for k, v in result.items() if k != "memoryUsed" or plan["memorySource"] != "phone"}
     result["auditId"] = store.log_recommendation(req.user or req.persona, source, "week plan", int((time.monotonic() - t0) * 1000),
-                                                 {"kind": "workouts", "request": req.model_dump(mode="json", exclude={"history"}), **result})
+                                                 {"kind": "workouts", "request": req.model_dump(mode="json", exclude={"history", "memory"}), **audit})
     return result

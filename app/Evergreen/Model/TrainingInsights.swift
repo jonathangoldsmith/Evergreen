@@ -82,6 +82,7 @@ extension AppModel {
     /// Why Evergreen picked this workout, from the health data and the calendar:
     /// "Easy pace. Your training load is up 18% on your usual week, so tonight stays light."
     func reason(for item: PlanItem) -> String? {
+        if let learned = learnedMove(for: item) { return learned.reason }
         if persona.key.isReal {
             return HistoryPlan.reason(for: item, workouts: health.workouts, storyDay: storyDay, calendar: .current,
                                       insights: insights)
