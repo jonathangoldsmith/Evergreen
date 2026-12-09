@@ -19,7 +19,8 @@ Evergreen should get better for each person as they use it. Step 1 closes one lo
 - D10 (2026-12-08, after the second opinion): "Usually" teaches the time the person picked, and one answer is enough. The answer's line keeps the picked time, and `memory-agent/src/memory/usual-times.mjs` holds the rule. This replaces the standing-entry rule in changes 1 and 10 and in "Rules and numbers", which are not yet rewritten.
 - D11 (2026-12-08): a learned change shows on the row only (badge and reason), with "Put it back" in the change sheet. It never takes over Today's card. This replaces the card in D6.
 - D12 (2026-12-08): the harness's copy of the rule and the shared fixture stay. The app does not send its memory in Part 1; change 9 moves to Part 2.
-- Build status (2026-12-08): Part 1 is built across the memory layer, the harness and the app. Tests: memory 520 of 520, harness 210 passed and 1 skipped, iOS 325 of 326. The one iOS failure, `refreshingAccessMarksItChecked()` in `NotificationsNoticeTests`, also times out on `main` without these changes. Checked in the simulator: the change sheet, the question, the confirmation, the learned move on its row, "Put it back" and "Stop moving". Not checked on screen: the Your data list, accessibility text sizes, dark mode. Parts 2 and 3 are not started.
+- D13 (2026-12-08, from the demo): the Your data line says "around 8 AM", not "8:00 AM". The memory keeps the hour, and the line must not name a time the person never gave. The row and the question keep the workout's own time.
+- Build status (2026-12-08): Part 1 is built across the memory layer, the harness and the app. Tests: memory 520 of 520, harness 210 passed and 1 skipped, iOS 325 of 326. The one iOS failure, `refreshingAccessMarksItChecked()` in `NotificationsNoticeTests`, also times out on `main` without these changes. A rehearsal of the demo then found that the same answer given again after "Stop moving" did not move the workout; that is fixed, and with the wording change of D13 `LearningTests` is at 13 of 13 (the full iOS suite was not run again after these two changes). Checked in the simulator and recorded in `recordings/learning-loop-usual-time.mp4`: the change sheet, the question, the confirmation, the learned move on its row, the "Put it back" and "Stop moving" rows, the Your data list and Forget. Not checked on screen: accessibility text sizes, dark mode. Parts 2 and 3 are not started.
 
 ## What exists today (checked 2026-12-07)
 
@@ -144,7 +145,7 @@ Got it. From now on, Wednesday workouts planned around 7:00 AM start at 8:00 AM.
 
 ### What Evergreen has learned (Your data)
 
-- A section after "On this phone". One sentence per usual time ("Wednesdays: 7:00 AM is usually too early. Planned at 8:00 AM.") with a plain "Forget" button: not red and no confirmation, since saying it again brings it back.
+- A section after "On this phone". One sentence per usual time ("Wednesdays: around 7 AM is usually too early. Planned at 8:00 AM."; it names the hour because the memory keeps the hour, D13) with a plain "Forget" button: not red and no confirmation, since saying it again brings it back.
 - Footer: "Forget puts your plan back."
 - Empty: "Nothing yet. When you move a workout and say it's usual, it shows up here."
 
