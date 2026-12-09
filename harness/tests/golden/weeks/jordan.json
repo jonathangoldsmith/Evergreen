@@ -1,0 +1,107 @@
+[
+  {
+    "date": "2026-11-21",
+    "activityType": "Running",
+    "minutes": 28,
+    "start": "2026-11-21T08:00:00-08:00",
+    "end": "2026-11-21T08:28:00-08:00",
+    "tags": [
+      "taper: race in 8 days"
+    ],
+    "intensity": {
+      "effort": 4.0,
+      "word": "moderate",
+      "basedOn": 21,
+      "eased": false
+    }
+  },
+  {
+    "date": "2026-11-22",
+    "activityType": "Elliptical",
+    "minutes": 53,
+    "start": "2026-11-22T08:00:00-08:00",
+    "end": "2026-11-22T08:53:00-08:00",
+    "tags": [
+      "your usual Sun 08:00 slot (memory)",
+      "long run",
+      "taper: race in 7 days",
+      "shoes at 94% \u2192 off the road"
+    ],
+    "intensity": null
+  },
+  {
+    "date": "2026-11-23",
+    "activityType": "Yoga",
+    "minutes": 27,
+    "start": "2026-11-23T12:00:00-08:00",
+    "end": "2026-11-23T12:27:00-08:00",
+    "tags": [],
+    "intensity": null
+  },
+  {
+    "date": "2026-11-24",
+    "activityType": "Running",
+    "minutes": 30,
+    "start": "2026-11-24T18:00:00-08:00",
+    "end": "2026-11-24T18:30:00-08:00",
+    "tags": [
+      "your usual Tue 18:00 slot (memory)",
+      "taper: race in 5 days",
+      "break-in run in the new pair"
+    ],
+    "intensity": {
+      "effort": 4.0,
+      "word": "moderate",
+      "basedOn": 21,
+      "eased": true
+    }
+  },
+  {
+    "date": "2026-11-25",
+    "activityType": "Running",
+    "minutes": 30,
+    "start": "2026-11-25T06:00:00-08:00",
+    "end": "2026-11-25T06:30:00-08:00",
+    "tags": [
+      "taper: race in 4 days",
+      "break-in run in the new pair"
+    ],
+    "intensity": {
+      "effort": 4.0,
+      "word": "moderate",
+      "basedOn": 21,
+      "eased": true
+    }
+  },
+  {
+    "date": "2026-11-26",
+    "activityType": "Running",
+    "minutes": 40,
+    "start": "2026-11-26T06:00:00-08:00",
+    "end": "2026-11-26T06:40:00-08:00",
+    "tags": [
+      "your usual Thu 06:00 slot (memory)",
+      "taper: race in 3 days"
+    ],
+    "intensity": {
+      "effort": 4.0,
+      "word": "moderate",
+      "basedOn": 10,
+      "eased": false
+    }
+  },
+  {
+    "date": "2026-11-27",
+    "activityType": "FunctionalStrengthTraining",
+    "minutes": 43,
+    "start": "2026-11-27T07:00:00-08:00",
+    "end": "2026-11-27T07:43:00-08:00",
+    "tags": [],
+    "intensity": {
+      "effort": 3.0,
+      "word": "easy",
+      "basedOn": 4,
+      "eased": false
+    }
+  }
+]

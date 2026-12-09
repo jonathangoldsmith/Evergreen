@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from api.index import app
-from harness import config, store
+from harness import config, people, store
 from harness.clients import sie
 from harness.recommend import workouts as W
 
@@ -205,3 +205,23 @@ def test_deleting_one_side_of_a_pair_leaves_the_other_persons_own_rows(monkeypat
     assert conn.rows("buddy_pairs") == [] and conn.rows("buddy_notes") == []
     for table in ("user_history", "guardrail_events", "devices", "push_tokens"):
         assert _rows(conn, table, "user_id", OTHER) == 1, table
+
+
+def test_a_persons_effort_and_who_rated_it_reach_the_guess():
+    """I1 and D37: the phone sends each workout's effort and whose it is; the harness's rows keep both, and the
+    guess uses the effort over the heart-rate estimate."""
+    doc = history()
+    for i, w in enumerate(doc["workouts"]):
+        w["effort"], w["ratedBy"] = (8.0, "person") if i % 2 == 0 else (7.0, "apple")
+    r = client.post("/workouts/recommend", json=body(history=doc))
+    assert r.status_code == 200
+    rows = people.workouts(doc, NOW)
+    assert {w["ratedBy"] for w in rows} == {"person", "apple"}
+    runs = [a for a in r.json()["actions"] if a["kind"] == "addWorkout" and a["after"]["activityType"] == "Running"]
+    assert runs and all(a["intensity"]["word"] == "hard" for a in runs if a["intensity"])
+
+
+def test_an_unknown_rater_is_refused():
+    doc = history()
+    doc["workouts"][0]["ratedBy"] = "coach"
+    assert client.post("/workouts/recommend", json=body(history=doc)).status_code == 422

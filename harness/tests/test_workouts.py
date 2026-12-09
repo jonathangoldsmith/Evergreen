@@ -1,4 +1,5 @@
 import json
+import os
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -8,6 +9,8 @@ from fastapi.testclient import TestClient
 from api.index import app
 from harness.clients import sie
 from harness.recommend import workouts as W
+from harness import data
+from harness.models import MemoryFact, PhoneMemory
 
 NOW = "2026-11-20T09:00:00-08:00"
 
@@ -162,3 +165,67 @@ def test_the_audit_record_keeps_no_phone_memory(offline, monkeypatch):
     TestClient(app).post("/workouts/recommend", json={**req().model_dump(mode="json"), "memory": phone})
     assert kept["request"] and "memory" not in kept["request"] and "history" not in kept["request"]
     assert "memoryUsed" not in kept
+
+
+# --- the intensity guess (learning loop Part 2, D2, D15, D17, D20, D33): the phone's rule and this copy run the same cases ---
+
+INTENSITY = json.loads((Path(__file__).resolve().parents[2] / "contract" / "fixtures" / "intensity.json").read_text())
+
+
+@pytest.mark.parametrize("case", INTENSITY["cases"], ids=[c["name"] for c in INTENSITY["cases"]])
+def test_intensity_fixture(case):
+    ws = [{"activityType": w["activityType"], "start": datetime.fromisoformat(w["start"]), "durationMin": w["minutes"],
+           "effort": w.get("effort"), "avgHeartRate": w.get("avgHeartRate")} for w in case["workouts"]]
+    got = W.intensity(ws, case["planned"]["activityType"], case["planned"]["minutes"],
+                      datetime.fromisoformat(INTENSITY["now"]), case["eased"])
+    assert got == case["expect"]
+
+
+def test_each_planned_session_carries_its_intensity(offline):
+    r = TestClient(app).post("/workouts/recommend", json=req().model_dump(mode="json")).json()
+    planned = [a for a in r["actions"] if a["kind"] == "addWorkout"]
+    assert planned and all(a["intensity"] is None or a["intensity"]["word"] in ("easy", "moderate", "hard") for a in planned)
+    assert any(a["intensity"] for a in planned)
+    assert all(a["intensity"] is None for a in r["actions"] if a["kind"] == "note")      # race day
+
+
+def test_a_break_in_run_is_marked_eased():
+    eased = [s for s in W.build(req())["sessions"] if any("break-in" in t for t in s["tags"])]
+    assert eased and all(s["intensity"] is None or s["intensity"]["eased"] for s in eased)
+
+
+# --- golden preview weeks (D19, D21): any change to a demo week fails here; regenerate with UPDATE_GOLDEN=1 ---
+
+GOLDEN = Path(__file__).resolve().parent / "golden" / "weeks"
+DEMO_WEEKS = {"jordan": {}, "sam": {"shoes": None, "raceDate": None, "newPairArrives": None},
+              "alex": {"shoes": None, "raceDate": None, "newPairArrives": None}}
+
+
+def _week(plan: dict) -> list[dict]:
+    return [{"date": s["date"].isoformat(), "activityType": s["activityType"], "minutes": s["minutes"],
+             "start": s["start"].isoformat(), "end": s["end"].isoformat(), "tags": s["tags"], "intensity": s["intensity"]}
+            for s in plan["sessions"]]
+
+
+@pytest.mark.parametrize("persona", sorted(DEMO_WEEKS))
+def test_demo_weeks_match_their_golden_files(persona):
+    week = _week(W.build(req(persona=persona, **DEMO_WEEKS[persona])))
+    path = GOLDEN / f"{persona}.json"
+    if os.environ.get("UPDATE_GOLDEN") == "1":
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(week, indent=2) + "\n")
+    assert week == json.loads(path.read_text())
+
+
+@pytest.mark.parametrize("persona", sorted(DEMO_WEEKS))
+def test_the_phones_copy_of_a_demo_memory_plans_the_same_week(persona):
+    """D18: with uploads allowed the phone sends its memory for demo people too; holding the same facts as the
+    bundled copy, the week is the same golden week."""
+    bundled = data.memory(persona)
+    golden = json.loads((GOLDEN / f"{persona}.json").read_text())
+    phone = PhoneMemory(plannerText=bundled.get("plannerText") or "",
+                        facts=[MemoryFact(text=f["text"], kind=f.get("kind")) for f in bundled["facts"]])
+    assert _week(W.build(req(persona=persona, memory=phone, **DEMO_WEEKS[persona]))) == golden
+    # As the app sends it (MemoryEngine.plannerMemory): the same lines, kinds left to the harness.
+    as_sent = PhoneMemory(plannerText=phone.plannerText, facts=[MemoryFact(text=f.text) for f in phone.facts])
+    assert _week(W.build(req(persona=persona, memory=as_sent, **DEMO_WEEKS[persona]))) == golden
