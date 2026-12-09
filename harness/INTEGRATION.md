@@ -139,7 +139,8 @@ In the Simulator: Demo → "Jordan: shoes near 400 mi". The card should show the
 
 - `newPairArrives`: send the chosen option's `arrives` date once Order it was tapped; leave it out before.
 - `busy`: the same busy times the snapshot already carries.
-- Response `actions[]`: `{id, kind: "addWorkout" | "note", title, planItemId, after: {start, end, activityType}, reason, points, createdAt, rules}`. `rules` is an extra field you can ignore or show on the Why screen. Ids are stable (`wk-<date>-<activity>`), so repeat calls don't duplicate.
+- Response `actions[]`: `{id, kind: "addWorkout" | "note", title, planItemId, after: {start, end, activityType}, reason, points, createdAt, rules, intensity}`. `rules` is an extra field you can ignore or show on the Why screen. Ids are stable (`wk-<date>-<activity>`), so repeat calls don't duplicate.
+- `actions[].intensity`: how hard the session will likely feel, `{effort, word: "easy" | "moderate" | "hard", basedOn, eased}`, or `null` with fewer than 3 past sessions of that activity (and for a race). The rule (the median effort of the same activity in the last 60 days, near the planned length when there are 3 or more) is pinned with the phone's copy by `contract/fixtures/intensity.json`. `eased` is true on a session the plan keeps easy.
 - `actions[].evidence`: web citations `{source, passage, url}` for the session's rule; show them on the Why screen.
 - `suggestions[]`: up to 2 optional extras from expert guidance, e.g. `{title: "Relaxed strides", minutes: 6, when: "after your Thu run", attachTo: "wk-…", why, source: {title, host, url}, quote, optional: true}`. Show them as "Suggested" (don't book automatically). Fine to ignore for the demo.
 - About 1.5 s; `source` is `sie` (model-written reasons) or `rules` (template reasons).
@@ -158,6 +159,7 @@ In the Simulator: Demo → "Jordan: shoes near 400 mi". The card should show the
 
 - `plannerText`: call the bundle's `memoryPlannerText` (memory-agent/docs/PHONE.md) after the roll.
 - `facts`: the fact lines from the `profile` and `rolling` files (`text`, and `kind` if you have it; the harness infers it otherwise).
+- The app sends `memory` with `/workouts/recommend` (the Next 7 days preview; `/shoes/recommend` gets none yet) for anyone, demo people included, only with uploads allowed. Its `facts` are the `profile` and `rolling` lines `plannerText` shows, without a `kind`, plus one `preference` line per usual time the person gave ("Declined 1 run suggested for Wed 07:00 as too early, moved to 08:30 (recommendation rec_…)"), since `plannerText` only counts those answers.
 - Both routes return `memorySource: "phone"` when they used it, `"bundled"` when they fell back. Fixed slots set the week plan's session times; load, sleep and resting-HR facts go into the reasons and the shoe pick's runner description.
 - Shoe wear still reads per-run distances from the persona data, because memory holds counts and minutes, not mileage.
 
@@ -182,12 +184,13 @@ For the person's own week (`persona: "me"`), the app sends two more fields with 
 "user": "usr_0123456789abcdef",
 "history": {
   "workouts": [{"activityType": "Running", "start": "2026-11-17T19:00:00-08:00", "end": "2026-11-17T19:40:00-08:00",
-                "avgHeartRate": 150, "distanceKm": 6.67, "indoor": false}],
+                "avgHeartRate": 150, "distanceKm": 6.67, "indoor": false, "effort": 5, "ratedBy": "person"}],
   "daily": [{"date": "2026-11-19", "sleepMin": 452, "restingHeartRate": 51.5}]
 }
 ```
 
 - `user` is `DeviceIdentity.userId`; `history` is `HistoryPayload` built from `HealthReader`'s last read (60 days of workouts, 28 days of sleep and resting heart rate).
+- `effort` (1 to 10) and `ratedBy` are present when the workout has a score: `"person"` for the person's own rating (in Apple Health or answered in Evergreen, which wins), `"apple"` for Apple's estimate. Without a score the harness estimates effort from `avgHeartRate` on the same Apple-style scale.
 - The harness keeps the latest history for `user`; later calls without `history` plan from that (`historySource: "stored"`).
 - "Your data" on Today reads `GET /users/{user}` and erases with `DELETE /users/{user}`.
 
