@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 import Testing
+import UserNotifications
 @testable import Evergreen
 
 /// The learning loop, part 1: a "Usually" answer keeps the time the person
@@ -14,7 +15,10 @@ struct LearningTests {
     static func model(_ memory: MemoryEngine) throws -> AppModel {
         let container = try Storage.open(at: StorageTests.tempStore())
         containers.append(container)
-        let model = AppModel(context: container.mainContext, memory: memory)
+        // Off the real notification center, as in NotifierActionTests.model().
+        let center = NotifierTests.FakeCenter()
+        center.status = .notDetermined
+        let model = AppModel(context: container.mainContext, memory: memory, notifier: Notifier(center: center))
         model.calendarSync.accessForTesting = .notAsked
         return model
     }
