@@ -117,14 +117,15 @@ extension AppModel {
         await forgetUsual(weekday: usual.weekday, hour: usual.hour)
     }
 
-    /// "Wednesdays: 7:00 AM is usually too early. Planned at 8:30 AM."
+    /// "Wednesdays: around 8 AM is usually too early. Planned at 9:30 AM." The
+    /// memory keeps the hour, not the minute, so the sentence names the hour
+    /// and never a time the person didn't say.
     func sentence(for usual: MemoryEngine.Usual) -> String {
         let day = calendar.weekdaySymbols[usual.weekday % 7]
-        let from = clock(hour: usual.hour, minute: 0)
         let parts = usual.picked.split(separator: ":").compactMap { Int($0) }
         let to = parts.count == 2 ? clock(hour: parts[0], minute: parts[1]) : usual.picked
         let word = usual.reason == UsualQuestion.Reason.tooLate.rawValue ? "late" : "early"
-        return "\(day)s: \(from) is usually too \(word). Planned at \(to)."
+        return "\(day)s: around \(hourLabel(usual.hour)) is usually too \(word). Planned at \(to)."
     }
 
     // MARK: Parts
@@ -177,6 +178,15 @@ extension AppModel {
 
     private func clock(hour: Int, minute: Int) -> String {
         calendar.date(bySettingHour: hour, minute: minute, second: 0, of: storyDay)?.clock ?? Self.clock24(storyDay, calendar)
+    }
+
+    /// "8 AM"; the whole time ("08:00") where the clock has no AM or PM.
+    private func hourLabel(_ hour: Int) -> String {
+        guard let date = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: storyDay) else {
+            return clock(hour: hour, minute: 0)
+        }
+        let short = date.formatted(.dateTime.hour())
+        return short.allSatisfy(\.isNumber) ? date.clock : short
     }
 
     private func stamp(_ date: Date) -> String { RecommendClient.instant(date, calendar) }

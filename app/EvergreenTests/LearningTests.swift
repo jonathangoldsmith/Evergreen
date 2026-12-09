@@ -56,6 +56,17 @@ struct LearningTests {
         #expect(AppModel.clock24(Fixture.at(7, 5), Fixture.calendar) == "07:05")
     }
 
+    /// The memory keeps the hour, so Your data says "around" the hour, not a time the person never gave.
+    @Test func theLearnedLineNamesTheHourAndThePickedTime() throws {
+        let model = try Self.model(MemoryEngineTests.engine())
+        let line = model.sentence(for: .init(weekday: 3, hour: 8, picked: "09:30", reason: "too_early"))
+        #expect(line.hasPrefix("Wednesdays: around 8"))
+        #expect(line.contains(" is usually too early. Planned at 9:30"))
+        let late = model.sentence(for: .init(weekday: 7, hour: 18, picked: "17:00", reason: "too_late"))
+        #expect(late.hasPrefix("Sundays: around "))
+        #expect(late.contains(" is usually too late. Planned at "))
+    }
+
     // MARK: The memory bundle on the simulator
 
     @Test func anAnswerWithAPickedTimeMovesTheMatchingWorkoutInTheDraft() async throws {
