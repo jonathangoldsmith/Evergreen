@@ -25,6 +25,12 @@ struct DemoSheet: View {
                         model.finishComebackDemo()
                     }
                     .disabled(!model.plan.contains { $0.source == .comeback })
+                    beat("How hard did it feel?", detail: "Jordan finishes tonight's run: the Done sheet asks how hard it felt and compares the answer with the plan's guess.") {
+                        model.finishTonightsRunDemo()
+                    }
+                    beat("Ask on the Lock Screen", detail: "A walk that ended 20 minutes ago: a notification asks how hard it was, with Easy, Moderate and Hard, and Today asks too until it's answered.") {
+                        Task { await model.askEffortDemo() }
+                    }
                     beat("Coming back from an injury", detail: "An injury last month: Today offers a 4-week walk-run plan on your usual days, and pauses Runna's runs while it lasts.") {
                         model.showReturnDemo()
                     }

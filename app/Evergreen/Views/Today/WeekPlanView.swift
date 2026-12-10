@@ -108,6 +108,12 @@ struct WeekPlanView: View {
                     Text("\(Activity.title(slot.activityType)) · \(slot.minutes) min")
                         .font(.footnote)
                         .foregroundStyle(Theme.textMuted)
+                    if let guess = session.intensity {
+                        Text(guess.intensity.sentence(activityType: slot.activityType))
+                            .font(.footnote)
+                            .foregroundStyle(Theme.textMuted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 } else {
                     Text(session.title)
                         .font(.footnote)
@@ -196,7 +202,7 @@ struct WeekPlanView: View {
         }
         phase = .loading
         do {
-            phase = .loaded(try await client.week(model.plannerRequest()))
+            phase = .loaded(try await client.week(await model.plannerRequest()))
         } catch {
             phase = .failed
         }

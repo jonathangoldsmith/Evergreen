@@ -40,6 +40,15 @@ struct PlannerClient: Sendable {
         /// For a real person: this install's anonymous id and their Apple Health history.
         var user: String? = nil
         var history: HistoryPayload? = nil
+        /// The phone's memory (D12, D18): `memoryPlannerText`'s text and, as facts, the usual-time lines it
+        /// only counts. Sent for anyone with uploads allowed; it replaces the harness's bundled copy.
+        var memory: Memory? = nil
+
+        struct Memory: Encodable, Equatable {
+            struct Fact: Encodable, Equatable { var text: String; var kind: String? }
+            var plannerText: String
+            var facts: [Fact]
+        }
     }
 
     enum Failure: Error, Equatable {

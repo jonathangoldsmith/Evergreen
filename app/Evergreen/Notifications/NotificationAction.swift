@@ -14,10 +14,15 @@ enum NotificationAction: String, CaseIterable, Sendable {
     case painNo = "pain.no"
     case painALittle = "pain.aLittle"
     case painYes = "pain.yes"
+    case effortEasy = "effort.easy"
+    case effortModerate = "effort.moderate"
+    case effortHard = "effort.hard"
 
     static let morningCheckCategory = "MORNING_CHECK"
     static let painCategory = "PAIN_CHECKIN"
     static let swapDoneCategory = "SWAP_DONE"
+    /// "How hard was your 45-minute run?" after a workout with no rating of the person's own (learning loop D24).
+    static let effortCategory = "EFFORT_ASK"
     /// One swap category per note, since its buttons name the sizes.
     static let swapCategoryPrefix = "SWAP-"
 
@@ -39,6 +44,15 @@ enum NotificationAction: String, CaseIterable, Sendable {
         }
     }
 
+    var effortWord: Intensity.Word? {
+        switch self {
+        case .effortEasy: .easy
+        case .effortModerate: .moderate
+        case .effortHard: .hard
+        default: nil
+        }
+    }
+
     static func action(_ action: NotificationAction, _ title: String, opensApp: Bool = false) -> UNNotificationAction {
         UNNotificationAction(identifier: action.rawValue, title: title, options: opensApp ? [.foreground] : [])
     }
@@ -53,6 +67,9 @@ enum NotificationAction: String, CaseIterable, Sendable {
             action(.painNo, "No"), action(.painALittle, "A little", opensApp: true), action(.painYes, "Yes", opensApp: true),
         ], intentIdentifiers: []),
         UNNotificationCategory(identifier: swapDoneCategory, actions: [action(.swapUndo, "Undo")], intentIdentifiers: []),
+        UNNotificationCategory(identifier: effortCategory, actions: [
+            action(.effortEasy, "Easy"), action(.effortModerate, "Moderate"), action(.effortHard, "Hard"),
+        ], intentIdentifiers: []),
         ]
     }
 

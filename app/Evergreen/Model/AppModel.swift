@@ -12,7 +12,14 @@ final class AppModel {
     private let run: Run
     private(set) var persona: Persona
     /// What Evergreen last read from Apple Health, for the person's own week (`.me`).
-    private(set) var health = HealthHistory.cached()
+    /// Apple Health as last read; `health` is this with the person's ratings on top.
+    private var healthRead = HealthHistory.cached()
+    /// The person's Health history, each workout carrying the rating they gave in Evergreen (D16).
+    var health: HealthHistory {
+        var history = healthRead
+        history.workouts = history.workouts.map(rated)
+        return history
+    }
     /// A demo person's sleep, resting heart rate and HRV, set by the rough-night
     /// beat; demo personas carry workouts only. Not saved: a relaunch clears it.
     var demoHealthDays: [HealthHistory.Day] = []
@@ -34,6 +41,14 @@ final class AppModel {
     @ObservationIgnored let memory: MemoryEngine?
     /// The usual times the memory holds, for Your data and the change sheet (learning loop).
     var usualTimes: [MemoryEngine.Usual] = []
+    /// Where ratings go in Apple Health; tests pass a fake (learning loop D16, D38).
+    @ObservationIgnored let effortStore: EffortHealthStore
+    /// Each rated workout's effort, copied out of SwiftData like the records below.
+    private(set) var ratingEfforts: [String: Double] = [:]
+    /// Workouts whose Today effort card was closed (D27).
+    var dismissedEffortCards = Set(UserDefaults.standard.stringArray(forKey: AppModel.dismissedEffortCardsKey) ?? [])
+    /// Saves a rating. Tests replace it to make the save fail (D31).
+    @ObservationIgnored var saveRatings: (ModelContext) throws -> Void = { try $0.save() }
     /// Set when a demo person's run starts over (a new day, a switch, a reset): the
     /// next refresh forgets what they were taught, so a rehearsal can't move a scripted plan.
     @ObservationIgnored var demoLearningIsStale = false
@@ -103,10 +118,11 @@ final class AppModel {
     var buddyStatus: BuddyClient.Status?
 
     init(context: ModelContext, amplitudeKey: String? = nil, memory: MemoryEngine? = MemoryEngine.standard(),
-         notifier: Notifier = Notifier()) {
+         notifier: Notifier = Notifier(), effortStore: EffortHealthStore = HealthEffortWriter()) {
         self.context = context
         self.amplitudeKey = amplitudeKey
         self.memory = memory
+        self.effortStore = effortStore
         self.notifier = notifier
         let today = Calendar.current.startOfDay(for: Date())
         let saved = (try? context.fetch(FetchDescriptor<Run>()))?.first
@@ -127,6 +143,7 @@ final class AppModel {
             // real person's decisions carry on (eng review D4).
             run.startDay(today, keepingHistory: persona.key.isReal, in: context)
             demoLearningIsStale = true
+            forgetDemoRatings()
         } else {
             response = run.lastResponse.flatMap { try? JSONDecoder.contract.decode(TickResponse.self, from: $0) }
         }
@@ -207,7 +224,7 @@ final class AppModel {
     var todayPlan: [PlanItem] { plan.filter { calendar.isDate($0.slot.start, inSameDayAs: storyDay) } }
 
     var workouts: [Workout] {
-        (persona.key.isReal ? health.workouts : persona.workouts) + loggedWorkouts
+        (persona.key.isReal ? health.workouts : persona.workouts.map(rated)) + loggedWorkouts.map(rated)
     }
 
     /// Every applied action, oldest first, undone ones included.
@@ -239,8 +256,9 @@ final class AppModel {
 
     /// What the planner needs about this person now: the demo clock, the shoe
     /// wear and race from the demo, the new pair's arrival once one is ordered,
-    /// and the busy times on their other calendars.
-    func plannerRequest() -> PlannerClient.Request {
+    /// the busy times on their other calendars and, with uploads allowed, the
+    /// phone's memory for anyone (D18) and a real person's history.
+    func plannerRequest() async -> PlannerClient.Request {
         var request = PlannerClient.request(
             persona: persona.key.rawValue, now: now, demo: run.demo, newPairArrives: newShoesArrive,
             busy: calendarSync.busyTimes(from: storyDay, excludingCalendars: profile.trainingCalendarIds), cal: calendar
@@ -249,6 +267,10 @@ final class AppModel {
         if persona.key.isReal, mayUpload {
             request.user = DeviceIdentity.userId
             request.history = HistoryPayload(health, cal: calendar)
+        }
+        if mayUpload, let memory {
+            request.memory = await memory.plannerMemory(personaKey: persona.key.rawValue, now: RecommendClient.instant(now, calendar),
+                                                        timeZone: calendar.timeZone.identifier)
         }
         return request
     }
@@ -500,8 +522,8 @@ final class AppModel {
     func refreshHealth() async {
         guard healthReader.isAvailable else { return }
         let read = await healthReader.read(now: Date(), calendar: calendar)
-        let changed = read.workouts != health.workouts || read.days != health.days
-        health = read
+        let changed = read.workouts != healthRead.workouts || read.days != healthRead.days
+        healthRead = read
         read.saveToCache()
         shareFinishedWorkouts()
         if changed, persona.key.isReal { await tick() }
@@ -688,6 +710,7 @@ final class AppModel {
         run.startDay(storyDay, keepingHistory: false, in: context)
         response = nil
         demoLearningIsStale = true
+        forgetDemoRatings()
     }
 
     /// Saves the run, refreshes what views read, then brings the
@@ -715,6 +738,8 @@ final class AppModel {
         checkIns = (try? context.fetch(FetchDescriptor<CheckInRecord>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
         painRecords = (try? context.fetch(FetchDescriptor<PainRecord>(sortBy: [SortDescriptor(\.weekStart)]))) ?? []
         returnPlans = (try? context.fetch(FetchDescriptor<ReturnPlanState>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
+        ratingEfforts = Dictionary(((try? context.fetch(FetchDescriptor<EffortRating>())) ?? []).map { ($0.workoutId, $0.effort) },
+                                   uniquingKeysWith: { _, last in last })
         finishReturnPlanIfDone()
     }
 

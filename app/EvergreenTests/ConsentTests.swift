@@ -11,15 +11,15 @@ struct ConsentTests {
     static let run = GuardrailCopyTests.run
     static let flag = GuardrailCopyTests.flags[0]
 
-    @Test func notAskedYetCountsAsNo() throws {
+    @Test func notAskedYetCountsAsNo() async throws {
         let model = try NotifierActionTests.model()
         #expect(model.profile.uploadsAllowed == nil)
         #expect(!model.mayUpload)
         model.upload(.flag(Self.flag, run: Self.run, at: Fixture.at(19), calendar: Fixture.calendar), ownAnswer: true)
         #expect(model.outbox.pending.isEmpty)
-        // The planner's request carries no ID or Health history, and the planner isn't offered.
-        let request = model.plannerRequest()
-        #expect(request.user == nil && request.history == nil)
+        // The planner's request carries no ID, Health history or memory, and the planner isn't offered (P5).
+        let request = await model.plannerRequest()
+        #expect(request.user == nil && request.history == nil && request.memory == nil)
         #expect(!model.plannerAvailable)
     }
 

@@ -40,6 +40,22 @@ struct PlannerClientTests {
         #expect(json.contains("\"busy\":[]"))
     }
 
+    /// I1 and D37: each workout's effort and whose it is; nothing when there is no score or it is out of range.
+    @Test func theHistoryCarriesEffortAndWhoRatedIt() throws {
+        let start = Self.date(18, 7)
+        func workout(_ id: String, _ effort: Double?, _ by: Workout.RatedBy?) -> Workout {
+            Workout(id: id, activityType: "Running", start: start, end: start.addingTimeInterval(2700), effort: effort,
+                    avgHeartRate: 150, source: .health, ratedBy: by)
+        }
+        let history = HealthHistory(workouts: [workout("a", 6, .person), workout("b", 4.256, .apple), workout("c", nil, nil),
+                                               workout("d", 12, .person)])
+        let sessions = HistoryPayload(history, cal: Self.pacific).workouts
+        #expect(sessions.map(\.effort) == [6, 4.26, nil, nil])
+        #expect(sessions.map(\.ratedBy) == ["person", "apple", nil, "person"])
+        let json = String(decoding: try JSONEncoder().encode(sessions[0]), as: UTF8.self)
+        #expect(json.contains("\"ratedBy\":\"person\""))
+    }
+
     @Test func offWithoutTheHarnessSecret() {
         let defaults = UserDefaults(suiteName: "planner-\(UUID().uuidString)")!
         #expect(PlannerClient.configured(defaults: defaults, bundle: Bundle(url: FileManager.default.temporaryDirectory)!) == nil)

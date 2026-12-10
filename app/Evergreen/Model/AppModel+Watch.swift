@@ -32,7 +32,9 @@ extension AppModel {
     private func watchTodayLine() -> String {
         if let item = todayPlan.first(where: { completion(for: $0) == nil && $0.slot.end > now }) {
             if item.source == .swap, let title = swapTitles[item.id] { return title }
-            return "\(Activity.title(item.slot.activityType)) · \(item.slot.minutes) min"
+            let line = "\(Activity.title(item.slot.activityType)) · \(item.slot.minutes) min"
+            // The guess on the wrist (D28); unchanged when there is none (P10).
+            return Intensity.line(line, guess: intensity(for: item))
         }
         if let run = trainingRuns.first(where: { calendar.isDate($0.start, inSameDayAs: now) && !isPausedForReturn($0) }) {
             return run.title

@@ -1,0 +1,158 @@
+{
+  "note": "The intensity guess (learning loop Part 2, D2, D15, D17, D33). The phone (app/Evergreen/Model/Intensity.swift) and the harness (harness/harness/recommend/workouts.py, intensity) must give these answers. Same activity, started in the 60 days before now; those within 25% of the planned minutes, or all of that activity when fewer than 3 are; fewer than 3 again means no guess (expect null). Effort is the workout's score, else from its average heart rate (3 under 135 bpm, 4 to 149, 5 to 159, 7 from 160), else 5. The guess is the median; words use Apple Fitness's bands: 3 or under easy, 7 or over hard, moderate between. eased passes through.",
+  "now": "2026-11-23T09:00:00-08:00",
+  "cases": [
+    {
+      "name": "three near the planned length give their median",
+      "planned": {"activityType": "Running", "minutes": 45},
+      "eased": false,
+      "workouts": [
+        {"activityType": "Running", "start": "2026-11-20T07:00:00-08:00", "minutes": 44, "effort": 4},
+        {"activityType": "Running", "start": "2026-11-17T07:00:00-08:00", "minutes": 46, "effort": 6},
+        {"activityType": "Running", "start": "2026-11-14T07:00:00-08:00", "minutes": 45, "effort": 5}
+      ],
+      "expect": {"effort": 5.0, "word": "moderate", "basedOn": 3, "eased": false}
+    },
+    {
+      "name": "heart rate stands in for a missing score",
+      "planned": {"activityType": "Running", "minutes": 45},
+      "eased": false,
+      "workouts": [
+        {"activityType": "Running", "start": "2026-11-20T07:00:00-08:00", "minutes": 45, "avgHeartRate": 130},
+        {"activityType": "Running", "start": "2026-11-17T07:00:00-08:00", "minutes": 45, "avgHeartRate": 140},
+        {"activityType": "Running", "start": "2026-11-14T07:00:00-08:00", "minutes": 45, "avgHeartRate": 155}
+      ],
+      "expect": {"effort": 4.0, "word": "moderate", "basedOn": 3, "eased": false}
+    },
+    {
+      "name": "heart rate at 160 and over is hard",
+      "planned": {"activityType": "Running", "minutes": 30},
+      "eased": false,
+      "workouts": [
+        {"activityType": "Running", "start": "2026-11-21T07:00:00-08:00", "minutes": 30, "avgHeartRate": 160},
+        {"activityType": "Running", "start": "2026-11-19T07:00:00-08:00", "minutes": 30, "avgHeartRate": 165},
+        {"activityType": "Running", "start": "2026-11-16T07:00:00-08:00", "minutes": 30, "avgHeartRate": 172}
+      ],
+      "expect": {"effort": 7.0, "word": "hard", "basedOn": 3, "eased": false}
+    },
+    {
+      "name": "heart rate just under each step",
+      "planned": {"activityType": "Running", "minutes": 30},
+      "eased": false,
+      "workouts": [
+        {"activityType": "Running", "start": "2026-11-21T07:00:00-08:00", "minutes": 30, "avgHeartRate": 134},
+        {"activityType": "Running", "start": "2026-11-19T07:00:00-08:00", "minutes": 30, "avgHeartRate": 149},
+        {"activityType": "Running", "start": "2026-11-16T07:00:00-08:00", "minutes": 30, "avgHeartRate": 159}
+      ],
+      "expect": {"effort": 4.0, "word": "moderate", "basedOn": 3, "eased": false}
+    },
+    {
+      "name": "no score and no heart rate count as 5",
+      "planned": {"activityType": "Walking", "minutes": 30},
+      "eased": false,
+      "workouts": [
+        {"activityType": "Walking", "start": "2026-11-21T18:00:00-08:00", "minutes": 30},
+        {"activityType": "Walking", "start": "2026-11-19T18:00:00-08:00", "minutes": 32},
+        {"activityType": "Walking", "start": "2026-11-16T18:00:00-08:00", "minutes": 28}
+      ],
+      "expect": {"effort": 5.0, "word": "moderate", "basedOn": 3, "eased": false}
+    },
+    {
+      "name": "too few near the length uses all of that activity",
+      "planned": {"activityType": "Running", "minutes": 45},
+      "eased": false,
+      "workouts": [
+        {"activityType": "Running", "start": "2026-11-20T07:00:00-08:00", "minutes": 45, "effort": 2},
+        {"activityType": "Running", "start": "2026-11-17T07:00:00-08:00", "minutes": 44, "effort": 2},
+        {"activityType": "Running", "start": "2026-11-15T08:00:00-08:00", "minutes": 90, "effort": 8},
+        {"activityType": "Running", "start": "2026-11-08T08:00:00-08:00", "minutes": 95, "effort": 8}
+      ],
+      "expect": {"effort": 5.0, "word": "moderate", "basedOn": 4, "eased": false}
+    },
+    {
+      "name": "fewer than three of the activity gives no guess",
+      "planned": {"activityType": "Running", "minutes": 45},
+      "eased": false,
+      "workouts": [
+        {"activityType": "Running", "start": "2026-11-20T07:00:00-08:00", "minutes": 45, "effort": 5},
+        {"activityType": "Running", "start": "2026-11-17T07:00:00-08:00", "minutes": 45, "effort": 5},
+        {"activityType": "Cycling", "start": "2026-11-18T07:00:00-08:00", "minutes": 45, "effort": 5},
+        {"activityType": "Cycling", "start": "2026-11-16T07:00:00-08:00", "minutes": 45, "effort": 5}
+      ],
+      "expect": null
+    },
+    {
+      "name": "other activities are ignored",
+      "planned": {"activityType": "Cycling", "minutes": 60},
+      "eased": false,
+      "workouts": [
+        {"activityType": "Cycling", "start": "2026-11-21T07:00:00-08:00", "minutes": 60, "effort": 3},
+        {"activityType": "Cycling", "start": "2026-11-18T07:00:00-08:00", "minutes": 62, "effort": 3},
+        {"activityType": "Cycling", "start": "2026-11-14T07:00:00-08:00", "minutes": 58, "effort": 2},
+        {"activityType": "Running", "start": "2026-11-20T07:00:00-08:00", "minutes": 60, "effort": 9},
+        {"activityType": "Running", "start": "2026-11-19T07:00:00-08:00", "minutes": 60, "effort": 9}
+      ],
+      "expect": {"effort": 3.0, "word": "easy", "basedOn": 3, "eased": false}
+    },
+    {
+      "name": "only the 60 days before now count, and nothing after now",
+      "planned": {"activityType": "Running", "minutes": 45},
+      "eased": false,
+      "workouts": [
+        {"activityType": "Running", "start": "2026-11-20T07:00:00-08:00", "minutes": 45, "effort": 7},
+        {"activityType": "Running", "start": "2026-11-10T07:00:00-08:00", "minutes": 45, "effort": 7},
+        {"activityType": "Running", "start": "2026-09-25T07:00:00-07:00", "minutes": 45, "effort": 7},
+        {"activityType": "Running", "start": "2026-09-23T07:00:00-07:00", "minutes": 45, "effort": 1},
+        {"activityType": "Running", "start": "2026-11-24T07:00:00-08:00", "minutes": 45, "effort": 1}
+      ],
+      "expect": {"effort": 7.0, "word": "hard", "basedOn": 3, "eased": false}
+    },
+    {
+      "name": "the length band is inclusive at 25 percent",
+      "planned": {"activityType": "Running", "minutes": 40},
+      "eased": false,
+      "workouts": [
+        {"activityType": "Running", "start": "2026-11-21T07:00:00-08:00", "minutes": 50, "effort": 3},
+        {"activityType": "Running", "start": "2026-11-19T07:00:00-08:00", "minutes": 30, "effort": 3},
+        {"activityType": "Running", "start": "2026-11-17T07:00:00-08:00", "minutes": 40, "effort": 3},
+        {"activityType": "Running", "start": "2026-11-15T07:00:00-08:00", "minutes": 51, "effort": 9}
+      ],
+      "expect": {"effort": 3.0, "word": "easy", "basedOn": 3, "eased": false}
+    },
+    {
+      "name": "a median of 3.5 is moderate",
+      "planned": {"activityType": "Running", "minutes": 45},
+      "eased": false,
+      "workouts": [
+        {"activityType": "Running", "start": "2026-11-21T07:00:00-08:00", "minutes": 45, "effort": 3},
+        {"activityType": "Running", "start": "2026-11-19T07:00:00-08:00", "minutes": 45, "effort": 3},
+        {"activityType": "Running", "start": "2026-11-17T07:00:00-08:00", "minutes": 45, "effort": 4},
+        {"activityType": "Running", "start": "2026-11-15T07:00:00-08:00", "minutes": 45, "effort": 4}
+      ],
+      "expect": {"effort": 3.5, "word": "moderate", "basedOn": 4, "eased": false}
+    },
+    {
+      "name": "a median of 6.5 is moderate",
+      "planned": {"activityType": "Running", "minutes": 45},
+      "eased": false,
+      "workouts": [
+        {"activityType": "Running", "start": "2026-11-21T07:00:00-08:00", "minutes": 45, "effort": 6},
+        {"activityType": "Running", "start": "2026-11-19T07:00:00-08:00", "minutes": 45, "effort": 6},
+        {"activityType": "Running", "start": "2026-11-17T07:00:00-08:00", "minutes": 45, "effort": 7},
+        {"activityType": "Running", "start": "2026-11-15T07:00:00-08:00", "minutes": 45, "effort": 7}
+      ],
+      "expect": {"effort": 6.5, "word": "moderate", "basedOn": 4, "eased": false}
+    },
+    {
+      "name": "eased passes through with the history's word",
+      "planned": {"activityType": "Running", "minutes": 45},
+      "eased": true,
+      "workouts": [
+        {"activityType": "Running", "start": "2026-11-21T07:00:00-08:00", "minutes": 45, "effort": 8},
+        {"activityType": "Running", "start": "2026-11-19T07:00:00-08:00", "minutes": 45, "effort": 7},
+        {"activityType": "Running", "start": "2026-11-17T07:00:00-08:00", "minutes": 45, "effort": 7}
+      ],
+      "expect": {"effort": 7.0, "word": "hard", "basedOn": 3, "eased": true}
+    }
+  ]
+}

@@ -29,7 +29,14 @@ struct ChangeWorkoutSheet: View {
                     .font(.headline)
                     .foregroundStyle(Theme.text)
                     .accessibilityAddTraits(.isHeader)
-                    .padding(.bottom, Theme.md)
+                    .padding(.bottom, model.intensity(for: item) == nil ? Theme.md : Theme.xs)
+                if let intensity = model.intensity(for: item) {
+                    Text(intensity.sentence(activityType: item.slot.activityType))
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.bottom, Theme.md)
+                }
                 content
             }
             .frame(maxWidth: .infinity, alignment: .leading)

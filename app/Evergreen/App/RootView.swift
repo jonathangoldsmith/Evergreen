@@ -41,6 +41,8 @@ struct RootView: View {
                 if model.persona.key.isReal { await model.refreshHealth() }
                 await model.tick()
             }
+            // Ratings answered on the Lock Screen reach Apple Health now (P7).
+            Task { await model.writePendingRatings() }
         }
     }
 

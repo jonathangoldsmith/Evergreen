@@ -79,6 +79,7 @@ class HistoryWorkout(BaseModel):
     end: datetime
     avgHeartRate: Optional[float] = None
     effort: Optional[float] = None
+    ratedBy: Optional[Literal["person", "apple"]] = None   # whose effort score (learning loop D37)
     distanceKm: Optional[float] = None
     indoor: Optional[bool] = None
 

@@ -148,12 +148,20 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     /// A tap opens the app; a button records its answer, with the app in the
     /// background when the button doesn't open it (eng review Section 1 #1).
+    /// The completion handler, not the async form: the system must be told on the
+    /// main thread, and the async form returned on another one, which stopped the
+    /// app after a background answer.
     nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
-    ) async {
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
         let identifier = response.actionIdentifier
         let payload = NotePayload(userInfo: response.notification.request.content.userInfo)
-        await handle(identifier, payload)
+        let done = UncheckedHandler(call: completionHandler)
+        Task { @MainActor in
+            await self.handle(identifier, payload)
+            done.call()
+        }
     }
 
     /// A tap (any identifier that isn't one of the buttons) opens the app;

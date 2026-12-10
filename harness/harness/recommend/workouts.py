@@ -58,11 +58,38 @@ class WorkoutsRequest(BaseModel):
 
 
 def effort(w: dict) -> float:
-    """HealthKit effort if present, else an estimate from average heart rate (1–10)."""
+    """HealthKit effort if present, else from average heart rate on the phone's scale (TrainingInsights.estimatedEffort,
+    learning loop D20): 3 under 135 bpm, 4 to 149, 5 to 159, 7 from 160; 5 with no heart rate."""
     if w.get("effort"):
         return float(w["effort"])
     hr = w.get("avgHeartRate")
-    return max(1.0, min(10.0, 1 + (hr - 90) / 10)) if hr else 5.0
+    if not hr:
+        return 5.0
+    return 7.0 if hr >= 160 else 5.0 if hr >= 150 else 4.0 if hr >= 135 else 3.0
+
+
+# The intensity guess (learning loop Part 2, D2, D15, D17, D33): the person's median effort for this kind of workout.
+# The phone's app/Evergreen/Model/Intensity.swift is the same rule; contract/fixtures/intensity.json pins both.
+INTENSITY_DAYS = 60
+LENGTH_BAND = 0.25
+MIN_SESSIONS = 3
+
+
+def intensity_word(e: float) -> str:
+    """Apple Fitness's bands (D33): 3 or under easy, 7 or over hard, moderate between."""
+    return "easy" if e <= 3 else "hard" if e >= 7 else "moderate"
+
+
+def intensity(ws: list[dict], activity: str, minutes: float, now: datetime, eased: bool = False) -> Optional[dict]:
+    """Same activity in the 60 days before now; those within 25% of the planned minutes, or all of that activity when
+    fewer than 3 are; fewer than 3 again means no guess."""
+    same = [w for w in ws if w["activityType"] == activity and now - timedelta(days=INTENSITY_DAYS) <= w["start"] < now]
+    near = [w for w in same if abs(w["durationMin"] - minutes) <= LENGTH_BAND * minutes]
+    used = near if len(near) >= MIN_SESSIONS else same
+    if len(used) < MIN_SESSIONS:
+        return None
+    e = float(st.median(effort(w) for w in used))
+    return {"effort": e, "word": intensity_word(e), "basedOn": len(used), "eased": eased}
 
 
 def signals(ws: list[dict], days: list[dict], now: datetime) -> dict:
@@ -258,6 +285,8 @@ def build(req: WorkoutsRequest) -> dict:
         if end.hour >= 21 and not s.get("race"):
             s["tags"].append("no free slot that day")
         s["start"], s["end"] = start, end
+        eased = any(t.endswith("→ easy") or t == "break-in run in the new pair" for t in s["tags"])
+        s["intensity"] = None if s.get("race") else intensity(ws, s["activityType"], s["minutes"], now, eased)
     return {"sessions": sessions, "signals": sig, "condition": cond, "memory": mem, "memorySource": mem_source,
             "historySource": hist_source}
 
@@ -414,7 +443,7 @@ def recommend(req: WorkoutsRequest) -> dict:
         actions.append({"id": i, "kind": "note" if s.get("race") else "addWorkout", "title": title, "planItemId": i,
                         "after": None if s.get("race") else {"start": s["start"].isoformat(), "end": s["end"].isoformat(),
                                                              "activityType": s["activityType"]},
-                        "reason": reasons[i], "points": None if s.get("race") else 10,
+                        "reason": reasons[i], "points": None if s.get("race") else 10, "intensity": s.get("intensity"),
                         "createdAt": req.now.isoformat(), "rules": s["tags"], "evidence": citations(s)})
     mem = plan["memory"] or {}
     used = [f["text"] for f in mem.get("facts", []) if f.get("kind") in ("regularity", "load", "body")]

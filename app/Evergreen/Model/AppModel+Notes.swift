@@ -41,6 +41,10 @@ extension AppModel {
         case .swapUndo:
             guard let run = payload?.run, let decision = decision(for: run) else { return }
             undoDecision(decision)
+        case .effortEasy, .effortModerate, .effortHard:
+            // A failure is logged in `rate`; the workout stays unrated, so the Today card asks later (D31).
+            guard let workoutId = payload?.workoutId, let word = action.effortWord else { return }
+            await rate(workoutId, word, source: .lockScreen)
         case .checkFresh, .checkTired, .checkSore:
             guard let run = payload?.run, let answer = action.morningCheck else { return }
             if checkIn(for: run) == nil { answerMorningCheck(run, answer) }

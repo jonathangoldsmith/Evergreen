@@ -18,6 +18,8 @@ enum TodayUrgency: Int, Comparable, CaseIterable, Sendable {
     case undoable
     /// Information: an answer's confirmation, or a note from the agent.
     case note
+    /// "How hard was yesterday's run?" for a workout with no rating (learning loop D27).
+    case effort
 
     static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
 }
