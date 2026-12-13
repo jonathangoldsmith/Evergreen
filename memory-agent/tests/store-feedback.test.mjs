@@ -304,10 +304,10 @@ test('pinned profile and preferences are printed in full; rolling is the compact
   seedProfile(s);
   Object.keys(REASONS).forEach((reason, i) => { tap(s, R(10 + i), reason); tap(s, R(50 + i), reason); });
   const prefs = s.read(PREFS_FILE).facts;
-  assert.equal(prefs.length, 5);
+  assert.equal(prefs.length, 4);                                     // "not today" never becomes a standing entry (D46)
   const p = memoryIndex(s);
   for (const f of [...prefs, ...s.read('profile').facts]) assert.ok(p.includes(`- ${f.text}`), f.text);   // nothing cut
-  assert.ok(p.includes('## preferences/workouts.md (5 facts)'));
+  assert.ok(p.includes('## preferences/workouts.md (4 facts)'));
 });
 
 test('the compact rolling view: all weekly lines, the latest 7 daily lines, a count of the earlier ones; under 600 words', (t) => {
@@ -2514,4 +2514,59 @@ test('a caller cannot claim left-out days it does not name, or name days that ar
   assert.equal(s.view('rolling'), null);                                                    // it was the only line
   assert.equal(s.create('rolling', [wk({ excludedDays: ['2026-10-07'] })], [ROLL_SRC()]), true);   // now the claim is true and named
   assert.equal(s.insert('rolling', F.weekly({ weekStart: '2026-10-12', count: 1, minutes: 30, excludedDays: ['2026-10-14'] }), ROLL_SRC()), false);   // 14 Oct is not forgotten
+});
+
+// ---------- learning loop Part 3: what a "Usually" answer picked, skips, and the fold ----------
+
+test('a tap carries what the person picked after its reason, and its line reads back exactly', (t) => {
+  const s = mk(t);
+  assert.equal(tap(s, R(1), 'too_long', { cut: 25 }).written, true);
+  assert.equal(tap(s, R(2), 'too_hard', { easy: true }).written, true);
+  assert.equal(tap(s, R(3), 'not_today', { off: true, weekday: 4, hour: 18 }).written, true);
+  assert.equal(tap(s, R(4), 'not_today', { weekday: 4, hour: 18 }).written, true);
+  const lines = factLines(s.view(FEEDBACK_FILE)).map((l) => l.slice(2));
+  assert.ok(lines.includes(`Declined 1 run suggested for Wed 07:00 as too long, cut to 25 min (recommendation ${R(1)})`));
+  assert.ok(lines.includes(`Declined 1 run suggested for Wed 07:00 as too hard, kept easy (recommendation ${R(2)})`));
+  assert.ok(lines.includes(`Declined 1 run suggested for Thu 18:00 as not today, left off (recommendation ${R(3)})`));
+  assert.ok(lines.includes(`Declined 1 run suggested for Thu 18:00 as not today (recommendation ${R(4)})`));
+  for (const l of lines) assert.equal(classifyFact(l), 'tap', l);
+  assert.deepEqual(parseTap(lines.find((l) => l.includes('cut to'))), { activity: 'run', weekday: 3, hour: 7, reason: 'too_long', recId: R(1), cut: 25 });
+});
+
+test('an ending only goes with its own reason; anything else is refused and nothing is written', (t) => {
+  const s = mk(t);
+  for (const [reason, extra] of [['too_early', { cut: 25 }], ['too_long', { easy: true }], ['too_hard', { off: true }],
+    ['not_today', { picked: '08:30' }], ['too_long', { cut: 3 }], ['too_long', { cut: 25.5 }], ['too_hard', { easy: 'yes' }]]) {
+    assert.equal(tap(s, R(9), reason, extra).written, false, `${reason} ${JSON.stringify(extra)}`);
+  }
+  assert.equal(s.read(FEEDBACK_FILE), null);
+});
+
+test('skips ("not today") never become a standing entry, however many there are (D46)', (t) => {
+  const s = mk(t);
+  for (let i = 1; i <= 3; i++) assert.equal(tap(s, R(i), 'not_today', { weekday: 4, hour: 18 }).promoted, null);
+  assert.equal(s.read(PREFS_FILE)?.facts.some((f) => f.kind === 'standing') ?? false, false);
+  tap(s, R(10), 'too_long', { cut: 25 }); tap(s, R(11), 'too_long', { cut: 20 });
+  assert.ok(s.read(PREFS_FILE).facts.some((f) => f.kind === 'standing' && f.reason === 'too_long'));   // the other reasons still do (P15)
+});
+
+test('the fold keeps the latest length, kept-easy and left-off answer per weekday and activity, whatever their age (P3-R1)', (t) => {
+  const s = mk(t);
+  assert.equal(tap(s, R(1), 'too_long', { cut: 30, ...minute(1) }).written, true);
+  assert.equal(tap(s, R(2), 'too_long', { cut: 25, ...minute(2) }).written, true);       // the later answer for Wed runs
+  assert.equal(tap(s, R(3), 'too_hard', { easy: true, weekday: 5, ...minute(3) }).written, true);
+  assert.equal(tap(s, R(4), 'not_today', { off: true, weekday: 4, hour: 18, ...minute(4) }).written, true);
+  // Six later answers of each reason on other days push these out of the latest 5 per reason, then 30 more outcomes.
+  for (let k = 0; k < 6; k++) {
+    assert.equal(tap(s, R(100 + k), 'too_long', { cut: 20, weekday: 1, ...minute(10 + k) }).written, true);
+    assert.equal(tap(s, R(200 + k), 'too_hard', { easy: true, weekday: 2, ...minute(20 + k) }).written, true);
+    assert.equal(tap(s, R(300 + k), 'not_today', { weekday: 6, hour: 9, ...minute(30 + k) }).written, true);
+  }
+  for (let i = 40; i <= 75; i++) assert.equal(outcome(s, i).written, true, `outcome ${i}`);
+  const lines = factLines(s.view(FEEDBACK_FILE)).map((l) => l.slice(2));
+  const has = (text) => lines.some((l) => l === text);
+  assert.ok(has(`Declined 1 run suggested for Wed 07:00 as too long, cut to 25 min (recommendation ${R(2)})`), 'the latest Wed length stays');
+  assert.ok(!lines.some((l) => l.includes(R(1))), 'the earlier Wed length folds');
+  assert.ok(has(`Declined 1 run suggested for Fri 07:00 as too hard, kept easy (recommendation ${R(3)})`));
+  assert.ok(has(`Declined 1 run suggested for Thu 18:00 as not today, left off (recommendation ${R(4)})`));
 });

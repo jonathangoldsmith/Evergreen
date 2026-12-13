@@ -285,9 +285,13 @@ function foldOld(store) {
   if (entries.length <= FEEDBACK_KEEP) return true;
   const kept = new Set(entries.slice(-FEEDBACK_KEEP));
   for (const r of Object.keys(REASONS)) for (const e of entries.filter((x) => x.fact.kind === 'tap' && x.code === r).slice(-SHOWN_TAPS)) kept.add(e);
-  // The latest answer that came with a picked time stays for each weekday and hour: the usual times are read from these lines.
-  const usual = new Map(entries.map((e) => [e, e.fact.kind === 'tap' ? parseTap(e.fact.text) : null]).filter(([, t]) => t?.picked).map(([e, t]) => [`${t.weekday}:${t.hour}`, e]));
-  for (const e of usual.values()) kept.add(e);
+  // The latest "Usually" answer of each kind stays, whatever its age, because the plan is read from these lines: a picked
+  // time for each weekday and hour, and a cut length, kept easy or left off for each weekday and activity (learning loop P3-R1).
+  const answerKey = (t) => (t.picked ? `picked:${t.weekday}:${t.hour}` : t.cut ? `cut:${t.weekday}:${t.activity}`
+    : t.easy ? `easy:${t.weekday}:${t.activity}` : t.off ? `off:${t.weekday}:${t.activity}` : null);
+  const latest = new Map(entries.map((e) => [e, e.fact.kind === 'tap' ? parseTap(e.fact.text) : null])
+    .filter(([, t]) => t && answerKey(t)).map(([e, t]) => [answerKey(t), e]));
+  for (const e of latest.values()) kept.add(e);
   const old = entries.filter((e) => !kept.has(e));
   if (old.length === 0) return true;
   let out = { facts: doc.facts.filter((f) => !old.some((e) => e.fact === f)), sources: doc.sources.filter((x) => !old.some((e) => x.text.startsWith(`[S${e.id}] `))) };
@@ -299,7 +303,7 @@ function foldOld(store) {
   return store.replaceFacts(FEEDBACK_FILE, out.facts, out.sources);
 }
 
-function recordFeedbackImpl(store, { recId, activity, weekday, hour, action, reason, picked, now } = {}) {
+function recordFeedbackImpl(store, { recId, activity, weekday, hour, action, reason, picked, cut, easy, off, now } = {}) {
   const no = (why, extra = {}) => ({ written: false, promoted: null, why, ...extra });
   // One tap is an accept, or a decline. A decline may come with one of the five reasons (a second tap) or without one;
   // only an absent reason means "none": an empty or unknown reason is refused. Nothing is guessed.
@@ -314,7 +318,7 @@ function recordFeedbackImpl(store, { recId, activity, weekday, hour, action, rea
       fact = (action === 'accepted' ? F.accept : F.decline)({ recId, activity, weekday, hour });
       src = S.accept({ recId, at });                    // a source with no reason, for an accept and for a decline without one
     } else {
-      fact = F.tap({ recId, activity, weekday, hour, reason, picked });
+      fact = F.tap({ recId, activity, weekday, hour, reason, picked, cut, easy, off });
       src = S.tap({ recId, reason, at });
     }
   } catch (e) { return no(e.message); }

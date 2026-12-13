@@ -19,7 +19,7 @@ One bad property rejects the event; unknown properties are dropped; sending re-c
 | `recommendation_outcome` | rec_id, outcome |
 | `comeback_accepted` | rec_id, minutes |
 | `memory_rolled` | daily_lines, weekly_lines, preferences, prompt_words |
-| `preference_learned` | reason, times_said |
+| `preference_learned` | reason, times_said=1 |
 
 `insert_id` is sha256(user id, event type, occurrence id). Workout `time` is the start of the local hour, never the exact start, and agrees with `local_date`, `hour` and `utc_offset_minutes`; `local_week` is its Monday.
 

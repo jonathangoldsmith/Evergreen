@@ -130,16 +130,44 @@ PREFERENCES = json.loads((Path(__file__).resolve().parents[2] / "contract" / "fi
 @pytest.mark.parametrize("case", PREFERENCES["cases"], ids=[c["name"] for c in PREFERENCES["cases"]])
 def test_preferences_fixture(case):
     at = datetime.fromisoformat
-    usual = W.usual_times({"plannerText": "\n".join(f"- {line}" for line in case["lines"])})
+    mem = {"plannerText": "\n".join(f"- {line}" for line in case["lines"])}
+    usual = W.usual_times(mem)
+    answers = W.learned_answers(mem)
     busy = [(at(b["start"]), at(b["end"])) for b in case["busy"]]
-    rows = [(r["id"], at(r["start"]), at(r["end"])) for r in case["plan"]]
+    rows = [(r["id"], r["activity"], at(r["start"]), at(r["end"])) for r in case["plan"]]
     changes = []
-    for rid, start, end in rows:
-        others = [(s, e) for other, s, e in rows if other != rid]
+    for rid, activity, start, end in rows:
+        said = answers.get((W.WEEKDAYS[start.weekday()], activity), {})
+        if said.get("off"):
+            changes.append({"id": rid, "start": start.isoformat(), "end": end.isoformat(), "skip": True})
+            continue
+        others = [(s, e) for other, _, s, e in rows if other != rid]
         moved = W.learned_start(start, end, usual, busy, others, at(PREFERENCES["now"]))
-        if moved:
-            changes.append({"id": rid, "start": moved.isoformat(), "end": (moved + (end - start)).isoformat()})
+        new_start = moved or start
+        new_end = new_start + min(end - start, timedelta(minutes=said.get("minutes", 10**6)))
+        if moved or new_end != end or said.get("easy"):
+            changes.append({"id": rid, "start": new_start.isoformat(), "end": new_end.isoformat(),
+                            **({"easy": True} if said.get("easy") else {})})
     assert changes == case["changes"]
+
+
+def test_a_length_easy_or_left_off_answer_changes_the_preview(offline):
+    """Part 3 (D42 to D44, D54): the answers the phone sends change that weekday's session of that activity."""
+    c = TestClient(app)
+    phone = {"plannerText": "Memory facts (counts and dates only)", "facts": []}
+    before = c.post("/workouts/recommend", json={**req().model_dump(mode="json"), "memory": phone}).json()["actions"]
+    mins = lambda a: (datetime.fromisoformat(a["after"]["end"]) - datetime.fromisoformat(a["after"]["start"])) / timedelta(minutes=1)
+    adds = [a for a in before if a["kind"] == "addWorkout" and mins(a) > 20 and a["after"]["activityType"] == "Running"]
+    first, second = adds[0], adds[1]
+    day = lambda a: W.WEEKDAYS[datetime.fromisoformat(a["after"]["start"]).weekday()]
+    word = {v: k for k, vs in W.ACTIVITY_TYPES.items() for v in vs}
+    line = lambda a, end: (f"Declined 1 {word[a['after']['activityType']]} suggested for {day(a)} 07:00 as "
+                           f"{end} (recommendation rec_0000000{len(phone['facts']) + 1})")
+    phone["facts"] = [{"text": line(first, "too long, cut to 20 min")}, {"text": line(second, "not today, left off")}]
+    after = {a["id"]: a for a in c.post("/workouts/recommend", json={**req().model_dump(mode="json"), "memory": phone}).json()["actions"]}
+    assert mins(after[first["id"]]) == 20
+    assert any("usually too long" in r for r in after[first["id"]]["rules"])
+    assert second["id"] not in after
 
 
 def test_a_usual_time_moves_the_matching_session_and_says_so(offline):

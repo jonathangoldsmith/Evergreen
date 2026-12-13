@@ -452,10 +452,15 @@
   var fact = (kind, text, fields = {}) => mint({ cls: "fact", kind, text, key: text, ...fields });
   var F = Object.freeze({
     tap: (a) => {
-      const { recId: id, activity, weekday, hour, reason, picked } = a ?? {};
-      if (picked !== void 0 && picked !== null && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(picked)) bad("picked");
-      const moved = picked ? `, moved to ${picked}` : "";
-      return fact("tap", `Declined 1 ${member(activity, ACTIVITIES, "activity")} suggested for ${slotText(weekday, hour)} as ${REASONS[key(reason, REASONS, "reason")]}${moved} (recommendation ${recId(id)})`, { reason, key: `tap:${id}` });
+      const { recId: id, activity, weekday, hour, reason, picked, cut, easy, off } = a ?? {};
+      const given = (x) => x !== void 0 && x !== null && x !== false;
+      const r = key(reason, REASONS, "reason");
+      if (given(picked) && (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(picked) || r !== "too_early" && r !== "too_late")) bad("picked");
+      if (given(cut) && (r !== "too_long" || !Number.isInteger(cut) || cut < 5 || cut > 600)) bad("cut");
+      if (given(easy) && (easy !== true || r !== "too_hard")) bad("easy");
+      if (given(off) && (off !== true || r !== "not_today")) bad("off");
+      const ending = (given(picked) ? `, moved to ${picked}` : "") + (given(cut) ? `, cut to ${cut} min` : "") + (given(easy) ? ", kept easy" : "") + (given(off) ? ", left off" : "");
+      return fact("tap", `Declined 1 ${member(activity, ACTIVITIES, "activity")} suggested for ${slotText(weekday, hour)} as ${REASONS[r]}${ending} (recommendation ${recId(id)})`, { reason, key: `tap:${id}` });
     },
     // A decline with no reason (one tap on the watch): one outcome per recommendation id, never counted towards a standing entry.
     decline: (a) => {
@@ -618,10 +623,21 @@
   var slotsOf = (str) => str.split("; ").map((s) => ({ weekday: DAYS.indexOf(s.slice(0, 3)) + 1, hour: Number(s.slice(4, 6)) }));
   var STAND = `Declined (\\d{1,4}) suggestions as (${WORDS})(?: since (\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z))? \\((?:latest \\d: )?(${SLOTS})\\)`;
   var LEFT = "(?: \\((\\d{1,3}) forgotten days? left out\\))?$";
+  var ENDING = "(?:, moved to (\\d\\d:\\d\\d))?(?:, cut to (\\d{1,3}) min)?(, kept easy)?(, left off)?";
   var PARSERS = [
     [
-      new RegExp(`^Declined 1 (${ACTIVITIES.join("|")}) suggested for (${DAY}) (\\d\\d):00 as (${WORDS})(?:, moved to (\\d\\d:\\d\\d))? \\(recommendation (${REC})\\)$`),
-      (m) => F.tap({ recId: m[6], activity: m[1], weekday: DAYS.indexOf(m[2]) + 1, hour: Number(m[3]), reason: reasonKey(m[4]), picked: m[5] })
+      new RegExp(`^Declined 1 (${ACTIVITIES.join("|")}) suggested for (${DAY}) (\\d\\d):00 as (${WORDS})${ENDING} \\(recommendation (${REC})\\)$`),
+      (m) => F.tap({
+        recId: m[9],
+        activity: m[1],
+        weekday: DAYS.indexOf(m[2]) + 1,
+        hour: Number(m[3]),
+        reason: reasonKey(m[4]),
+        picked: m[5],
+        cut: m[6] === void 0 ? void 0 : Number(m[6]),
+        easy: m[7] ? true : void 0,
+        off: m[8] ? true : void 0
+      })
     ],
     [
       new RegExp(`^Declined 1 (${ACTIVITIES.join("|")}) suggested for (${DAY}) (\\d\\d):00 \\(recommendation (${REC}), no reason given\\)$`),
@@ -728,8 +744,18 @@
     return m ? { reason: reasonKey(m[2]), count: Number(m[1]), since: m[3] ?? null, slots: slotsOf(m[4]) } : null;
   }
   function parseTap(text) {
-    const m = new RegExp(`^Declined 1 (${ACTIVITIES.join("|")}) suggested for (${DAY}) (\\d\\d):00 as (${WORDS})(?:, moved to (\\d\\d:\\d\\d))? \\((?:recommendation )(${REC})\\)$`).exec(text);
-    return m ? { activity: m[1], weekday: DAYS.indexOf(m[2]) + 1, hour: Number(m[3]), reason: reasonKey(m[4]), recId: m[6], ...m[5] ? { picked: m[5] } : {} } : null;
+    const m = new RegExp(`^Declined 1 (${ACTIVITIES.join("|")}) suggested for (${DAY}) (\\d\\d):00 as (${WORDS})${ENDING} \\((?:recommendation )(${REC})\\)$`).exec(text);
+    return m ? {
+      activity: m[1],
+      weekday: DAYS.indexOf(m[2]) + 1,
+      hour: Number(m[3]),
+      reason: reasonKey(m[4]),
+      recId: m[9],
+      ...m[5] ? { picked: m[5] } : {},
+      ...m[6] ? { cut: Number(m[6]) } : {},
+      ...m[7] ? { easy: true } : {},
+      ...m[8] ? { off: true } : {}
+    } : null;
   }
 
   // src/store/validate.mjs
@@ -905,6 +931,7 @@
     }).sort((a, b) => a.at - b.at || (a.recId < b.recId ? -1 : a.recId > b.recId ? 1 : 0));
   }
   function expectedStanding(doc, reason, since = null) {
+    if (reason === "not_today") return null;
     const taps = tapsOf(doc, reason);
     const count = taps.length + (earlierOf(doc).get(reason)?.count ?? 0);
     return count >= PROMOTE_AFTER && taps.length > 0 ? F.standing({ reason, count, slots: taps.slice(-SHOWN_TAPS), since }) : null;
@@ -1783,8 +1810,9 @@
     if (entries.length <= FEEDBACK_KEEP) return true;
     const kept = new Set(entries.slice(-FEEDBACK_KEEP));
     for (const r of Object.keys(REASONS)) for (const e of entries.filter((x) => x.fact.kind === "tap" && x.code === r).slice(-SHOWN_TAPS)) kept.add(e);
-    const usual = new Map(entries.map((e) => [e, e.fact.kind === "tap" ? parseTap(e.fact.text) : null]).filter(([, t2]) => t2?.picked).map(([e, t2]) => [`${t2.weekday}:${t2.hour}`, e]));
-    for (const e of usual.values()) kept.add(e);
+    const answerKey = (t2) => t2.picked ? `picked:${t2.weekday}:${t2.hour}` : t2.cut ? `cut:${t2.weekday}:${t2.activity}` : t2.easy ? `easy:${t2.weekday}:${t2.activity}` : t2.off ? `off:${t2.weekday}:${t2.activity}` : null;
+    const latest = new Map(entries.map((e) => [e, e.fact.kind === "tap" ? parseTap(e.fact.text) : null]).filter(([, t2]) => t2 && answerKey(t2)).map(([e, t2]) => [answerKey(t2), e]));
+    for (const e of latest.values()) kept.add(e);
     const old = entries.filter((e) => !kept.has(e));
     if (old.length === 0) return true;
     let out = { facts: doc.facts.filter((f) => !old.some((e) => e.fact === f)), sources: doc.sources.filter((x) => !old.some((e) => x.text.startsWith(`[S${e.id}] `))) };
@@ -1795,7 +1823,7 @@
     }
     return store.replaceFacts(FEEDBACK_FILE, out.facts, out.sources);
   }
-  function recordFeedbackImpl(store, { recId: recId2, activity, weekday, hour, action, reason, picked, now } = {}) {
+  function recordFeedbackImpl(store, { recId: recId2, activity, weekday, hour, action, reason, picked, cut, easy, off, now } = {}) {
     const no = (why, extra = {}) => ({ written: false, promoted: null, why, ...extra });
     if (action !== "accepted" && action !== "declined") return no("action must be accepted or declined");
     const absent = reason === void 0 || reason === null;
@@ -1810,7 +1838,7 @@
         fact2 = (action === "accepted" ? F.accept : F.decline)({ recId: recId2, activity, weekday, hour });
         src = S.accept({ recId: recId2, at });
       } else {
-        fact2 = F.tap({ recId: recId2, activity, weekday, hour, reason, picked });
+        fact2 = F.tap({ recId: recId2, activity, weekday, hour, reason, picked, cut, easy, off });
         src = S.tap({ recId: recId2, reason, at });
       }
     } catch (e) {
@@ -2883,52 +2911,137 @@
   };
 
   // src/memory/usual-times.mjs
+  var ACTIVITY_TYPE = Object.freeze({
+    run: "Running",
+    walk: "Walking",
+    cycle: "Cycling",
+    swim: "Swimming",
+    strength: "TraditionalStrengthTraining",
+    yoga: "Yoga",
+    hike: "Hiking",
+    row: "Rowing",
+    elliptical: "Elliptical",
+    hiit: "HighIntensityIntervalTraining",
+    pilates: "Pilates",
+    dance: "Dance"
+  });
+  var ACTIVITY_WORD = Object.freeze({
+    ...Object.fromEntries(Object.entries(ACTIVITY_TYPE).map(([word, type]) => [type, word])),
+    FunctionalStrengthTraining: "strength"
+  });
   var MINUTE2 = 6e4;
+  var DAY_MS3 = 24 * 60 * MINUTE2;
   var MAX_HOPS = 4;
   var slotKey = (weekday, hour) => `${weekday}:${hour}`;
-  var pickedTaps = (store) => {
+  var dayKey = (weekday, activity) => `${weekday}:${activity}`;
+  var KINDS = { length: "cut", easy: "easy", off: "off" };
+  var allTaps = (store) => {
     const feedback = store.read("feedback");
-    return Object.keys(REASONS).flatMap((reason) => tapsOf(feedback, reason)).filter((t2) => t2.picked).sort((a, b) => a.at - b.at || (a.recId < b.recId ? -1 : a.recId > b.recId ? 1 : 0));
+    return Object.keys(REASONS).flatMap((reason) => tapsOf(feedback, reason)).sort((a, b) => a.at - b.at || (a.recId < b.recId ? -1 : a.recId > b.recId ? 1 : 0));
   };
+  var linesById = (store) => new Map((store.read("feedback")?.facts ?? []).map((f) => [parseTap(f.text)?.recId, f.text]));
   function usualTimes(store) {
     if (!recover(store).ok) return { ok: false, error: "memory unavailable" };
-    const lines2 = new Map((store.read("feedback")?.facts ?? []).map((f) => [parseTap(f.text)?.recId, f.text]));
+    const lines2 = linesById(store);
     const latest = /* @__PURE__ */ new Map();
-    for (const t2 of pickedTaps(store)) latest.set(slotKey(t2.weekday, t2.hour), t2);
+    for (const t2 of allTaps(store).filter((x) => x.picked)) latest.set(slotKey(t2.weekday, t2.hour), t2);
     return { ok: true, usual: [...latest.values()].map(({ weekday, hour, picked, reason, recId: recId2 }) => ({ weekday, hour, picked, reason, line: lines2.get(recId2) })) };
+  }
+  function answersInEffect(store) {
+    if (!recover(store).ok) return { ok: false, error: "memory unavailable" };
+    const lines2 = linesById(store);
+    const out = { length: /* @__PURE__ */ new Map(), easy: /* @__PURE__ */ new Map(), off: /* @__PURE__ */ new Map() };
+    for (const t2 of allTaps(store)) {
+      for (const [kind, field] of Object.entries(KINDS)) {
+        if (t2[field]) out[kind].set(dayKey(t2.weekday, t2.activity), t2);
+      }
+    }
+    const entry = ({ weekday, activity, hour, reason, recId: recId2, cut }) => ({
+      weekday,
+      activity,
+      hour,
+      reason,
+      line: lines2.get(recId2),
+      recId: recId2,
+      ...cut ? { minutes: cut } : {}
+    });
+    return { ok: true, lengths: [...out.length.values()].map(entry), easy: [...out.easy.values()].map(entry), off: [...out.off.values()].map(entry) };
+  }
+  function recentSkips(store, now, days = 28) {
+    if (!recover(store).ok) return [];
+    const nowMs = readTime(now);
+    const groups = /* @__PURE__ */ new Map();
+    for (const t2 of allTaps(store)) {
+      if (t2.reason !== "not_today" || t2.off || t2.at < nowMs - days * DAY_MS3) continue;
+      const g = groups.get(dayKey(t2.weekday, t2.activity)) ?? { weekday: t2.weekday, activity: t2.activity, hour: t2.hour, at: [], ids: [] };
+      g.hour = t2.hour;
+      g.at.push(t2.at);
+      g.ids.push(t2.recId);
+      groups.set(dayKey(t2.weekday, t2.activity), g);
+    }
+    return [...groups.values()];
   }
   function forgetUsual(store, weekday, hour) {
     if (!recover(store).ok) return false;
-    const hits = pickedTaps(store).filter((t2) => t2.weekday === weekday && t2.hour === hour);
+    const hits = allTaps(store).filter((t2) => t2.picked && t2.weekday === weekday && t2.hour === hour);
     return hits.length > 0 && hits.every((t2) => forgetRecommendation(store, t2.recId));
   }
-  function buildUsualDraft({ plan, busy = [], usual = [], now, timeZone }) {
+  function forgetAnswer(store, kind, weekday, activity) {
+    if (!recover(store).ok || !Object.hasOwn(KINDS, kind)) return false;
+    const hits = allTaps(store).filter((t2) => t2[KINDS[kind]] && t2.weekday === weekday && t2.activity === activity);
+    return hits.length > 0 && hits.every((t2) => forgetRecommendation(store, t2.recId));
+  }
+  function buildUsualDraft({ plan, busy = [], usual = [], answers = {}, now, timeZone }) {
     const nowMs = readTime(now);
     const local = clock(timeZone);
     const busyBounds = busy.map(bounds);
     const rows = plan.map((item) => ({ item, ...bounds(item) }));
     const picked = new Map(usual.map((u) => [slotKey(u.weekday, u.hour), Number(u.picked.slice(0, 2)) * 60 + Number(u.picked.slice(3))]));
+    const byDay = (list2) => new Map((list2 ?? []).map((a) => [dayKey(a.weekday, a.activity), a]));
+    const lengths = byDay(answers.lengths);
+    const easy = byDay(answers.easy);
+    const off = byDay(answers.off);
     const changes = [];
     for (const row of rows) {
-      if (row.start <= nowMs || busyBounds.some((block) => overlaps(row, block))) continue;
+      if (row.start <= nowMs) continue;
       const day = local(row.start);
-      let start = row.start;
-      const seen = /* @__PURE__ */ new Set();
-      for (let hop = 0; hop < MAX_HOPS; hop++) {
-        const at = local(start);
-        const key2 = slotKey(at.weekday, at.hour);
-        if (!picked.has(key2) || seen.has(key2)) break;
-        seen.add(key2);
-        start += (picked.get(key2) - (at.hour * 60 + at.minute)) * MINUTE2;
+      const key2 = dayKey(day.weekday, ACTIVITY_WORD[row.item.activity] ?? row.item.activity);
+      const base = { id: row.item.id, activity: row.item.activity, beforeStart: row.item.start };
+      if (off.has(key2)) {
+        changes.push({ ...base, start: row.item.start, end: row.item.end, skip: true });
+        continue;
       }
-      const end = start + (row.end - row.start);
-      const from = local(start);
-      const to = local(end);
-      const reserved = [...busyBounds, ...rows.filter((other) => other !== row)];
-      if (start === row.start || start <= nowMs || from.date !== day.date || to.date !== day.date || from.hour < 6 || to.hour > 22 || to.hour === 22 && to.minute > 0 || reserved.some((block) => overlaps({ start, end }, block))) continue;
-      changes.push({ id: row.item.id, activity: row.item.activity, beforeStart: row.item.start, start: toLocal(from, start), end: toLocal(to, end) });
+      const moved = busyBounds.some((block) => overlaps(row, block)) ? null : movedStart(row, rows, busyBounds, picked, local, day, nowMs);
+      const start = moved ?? row.start;
+      const length = lengths.get(key2)?.minutes;
+      const end = start + Math.min(row.end - row.start, length ? length * MINUTE2 : Infinity);
+      const isEasy = easy.has(key2);
+      if (moved === null && end === row.end && !isEasy) continue;
+      changes.push({
+        ...base,
+        start: moved === null ? row.item.start : toLocal(local(start), start),
+        end: moved === null && end === row.end ? row.item.end : toLocal(local(end), end),
+        ...isEasy ? { easy: true } : {}
+      });
     }
     return changes;
+  }
+  function movedStart(row, rows, busyBounds, picked, local, day, nowMs) {
+    let start = row.start;
+    const seen = /* @__PURE__ */ new Set();
+    for (let hop = 0; hop < MAX_HOPS; hop++) {
+      const at = local(start);
+      const key2 = slotKey(at.weekday, at.hour);
+      if (!picked.has(key2) || seen.has(key2)) break;
+      seen.add(key2);
+      start += (picked.get(key2) - (at.hour * 60 + at.minute)) * MINUTE2;
+    }
+    const end = start + (row.end - row.start);
+    const from = local(start);
+    const to = local(end);
+    const reserved = [...busyBounds, ...rows.filter((other) => other !== row)];
+    if (start === row.start || start <= nowMs || from.date !== day.date || to.date !== day.date || from.hour < 6 || to.hour > 22 || to.hour === 22 && to.minute > 0 || reserved.some((block) => overlaps({ start, end }, block))) return null;
+    return start;
   }
 
   // src/amplitude/sha256.mjs
@@ -3690,7 +3803,8 @@
     key: (s, a) => forgetFactKey(s, a.type, a.key),
     derived: (s, a) => forgetDerived(s, a.kind),
     preference: (s, a) => forget(s, "preferences", a.prefix),
-    usual: (s, a) => forgetUsual(s, a.weekday, a.hour)
+    usual: (s, a) => forgetUsual(s, a.weekday, a.hour),
+    answer: (s, a) => forgetAnswer(s, a.kind, a.weekday, ACTIVITY_WORD[a.activityType] ?? a.activity)
   };
   var outboxOf = (store, a) => {
     const io = globalThis.memoryIO;
@@ -3700,8 +3814,7 @@
     if (!loaded.ok) throw new Error(loaded.error);
     return { outStore, outbox: loaded.outbox ?? newOutbox(a.user), host: { hmac: io.hmac, secret: io.idSecret } };
   };
-  var EVENT_ACTIVITY = { run: "Running", walk: "Walking", cycle: "Cycling", swim: "Swimming", strength: "TraditionalStrengthTraining", yoga: "Yoga", hike: "Hiking", row: "Rowing", elliptical: "Elliptical", hiit: "HighIntensityIntervalTraining", pilates: "Pilates", dance: "Dance" };
-  var ACTIVITY_WORD = { ...Object.fromEntries(Object.entries(EVENT_ACTIVITY).map(([word, type]) => [type, word])), FunctionalStrengthTraining: "strength" };
+  var EVENT_ACTIVITY = ACTIVITY_TYPE;
   var WEEKDAYS4 = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   var stage = (out, args) => {
     const r = commitStaged(out.outStore, out.outbox, { ...args, host: out.host, source: "phone" });
@@ -3734,7 +3847,8 @@
     const events = [];
     if (a.action === "accepted") events.push(buildEvent("recommendation_accepted", a.user, a.now, props, occ("accepted")));
     else if (a.reason) events.push(buildEvent("recommendation_declined", a.user, a.now, { ...props, reason: a.reason }, occ("declined")));
-    if (tap.promoted) events.push(buildEvent("preference_learned", a.user, a.now, { reason: a.reason, times_said: 2 }, opaqueId("occ", `${a.user}|learned|${a.reason}`, out.host)));
+    const answered = a.picked || a.cut || a.easy === true || a.off === true;
+    if (answered && a.reason && !tap.duplicate) events.push(buildEvent("preference_learned", a.user, a.now, { reason: a.reason, times_said: 1 }, occ("learned")));
     return { ...tap, ...stage(out, { events }) };
   });
   globalThis.memoryForget = (argsJson) => call(argsJson, (store, a) => {
@@ -3759,6 +3873,16 @@
   globalThis.memoryDraft = (argsJson) => call(argsJson, (store, a) => {
     const known = usualTimes(store);
     if (!known.ok) return known;
-    return { ok: true, changes: buildUsualDraft({ plan: a.plan, busy: a.busy, usual: known.usual, now: a.now, timeZone: a.timeZone }), learned: known.usual };
+    const answers = answersInEffect(store);
+    if (!answers.ok) return answers;
+    const kept = { lengths: answers.lengths, easy: answers.easy, off: answers.off };
+    const withType = (x) => ({ ...x, activityType: ACTIVITY_TYPE[x.activity] ?? x.activity });
+    return {
+      ok: true,
+      changes: buildUsualDraft({ plan: a.plan, busy: a.busy, usual: known.usual, answers: kept, now: a.now, timeZone: a.timeZone }),
+      learned: known.usual,
+      answers: { lengths: kept.lengths.map(withType), easy: kept.easy.map(withType), off: kept.off.map(withType) },
+      skips: recentSkips(store, a.now).map(withType)
+    };
   });
 })();

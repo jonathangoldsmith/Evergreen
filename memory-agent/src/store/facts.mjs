@@ -4,6 +4,7 @@
 // and each constructor also checks the numbers against each other):
 // --- Preference part (tap, accept, standing, change, history). Provisional: what the user can say or tap is not decided; see docs/PREFERENCE.md
 //   tap       Declined 1 run suggested for Wed 07:00 as too early (recommendation rec_00000001)
+//             with a "Usually" answer it ends ", moved to 08:30", ", cut to 25 min", ", kept easy" or ", left off" after the reason
 //   decline   Declined 1 run suggested for Wed 07:00 (recommendation rec_00000001, no reason given)   no reason: counted, never promoted
 //   earlier   Earlier: 12 declines as too early | Earlier: 5 declines with no reason given | Earlier: 3 accepts   older feedback folded into a count
 //   accept    Accepted 1 run suggested for Wed 07:00 (recommendation rec_00000001)   counted separately; never promoted
@@ -162,11 +163,19 @@ const fact = (kind, text, fields = {}) => mint({ cls: 'fact', kind, text, key: t
 
 export const F = Object.freeze({
   tap: (a) => {
-    const { recId: id, activity, weekday, hour, reason, picked } = a ?? {};
-    // `picked` is the time of day the person moved the workout to, when they said so: "08:30".
-    if (picked !== undefined && picked !== null && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(picked)) bad('picked');
-    const moved = picked ? `, moved to ${picked}` : '';
-    return fact('tap', `Declined 1 ${member(activity, ACTIVITIES, 'activity')} suggested for ${slotText(weekday, hour)} as ${REASONS[key(reason, REASONS, 'reason')]}${moved} (recommendation ${recId(id)})`, { reason, key: `tap:${id}` });
+    const { recId: id, activity, weekday, hour, reason, picked, cut, easy, off } = a ?? {};
+    // What the person picked when they said "usually", each only with its own reason: the time they moved the workout
+    // to ("08:30", too early or too late), the length they cut it to (25, too long), that it is kept easy (too hard), or
+    // that this weekday's workout is left off (not today). A plain "not today" (a skip) carries none of them.
+    const given = (x) => x !== undefined && x !== null && x !== false;
+    const r = key(reason, REASONS, 'reason');
+    if (given(picked) && (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(picked) || (r !== 'too_early' && r !== 'too_late'))) bad('picked');
+    if (given(cut) && (r !== 'too_long' || !Number.isInteger(cut) || cut < 5 || cut > 600)) bad('cut');
+    if (given(easy) && (easy !== true || r !== 'too_hard')) bad('easy');
+    if (given(off) && (off !== true || r !== 'not_today')) bad('off');
+    const ending = (given(picked) ? `, moved to ${picked}` : '') + (given(cut) ? `, cut to ${cut} min` : '')
+      + (given(easy) ? ', kept easy' : '') + (given(off) ? ', left off' : '');
+    return fact('tap', `Declined 1 ${member(activity, ACTIVITIES, 'activity')} suggested for ${slotText(weekday, hour)} as ${REASONS[r]}${ending} (recommendation ${recId(id)})`, { reason, key: `tap:${id}` });
   },
   // A decline with no reason (one tap on the watch): one outcome per recommendation id, never counted towards a standing entry.
   decline: (a) => {
@@ -308,9 +317,12 @@ const whyKey = (w) => Object.keys(WHY).find((k) => WHY[k] === w);
 const slotsOf = (str) => str.split('; ').map((s) => ({ weekday: DAYS.indexOf(s.slice(0, 3)) + 1, hour: Number(s.slice(4, 6)) }));
 const STAND = `Declined (\\d{1,4}) suggestions as (${WORDS})(?: since (\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z))? \\((?:latest \\d: )?(${SLOTS})\\)`;
 const LEFT = '(?: \\((\\d{1,3}) forgotten days? left out\\))?$';
+// What a tap's line may carry after its reason (see F.tap): a picked time, a cut length, kept easy, left off, in this order.
+const ENDING = '(?:, moved to (\\d\\d:\\d\\d))?(?:, cut to (\\d{1,3}) min)?(, kept easy)?(, left off)?';
 const PARSERS = [
-  [new RegExp(`^Declined 1 (${ACTIVITIES.join('|')}) suggested for (${DAY}) (\\d\\d):00 as (${WORDS})(?:, moved to (\\d\\d:\\d\\d))? \\(recommendation (${REC})\\)$`),
-    (m) => F.tap({ recId: m[6], activity: m[1], weekday: DAYS.indexOf(m[2]) + 1, hour: Number(m[3]), reason: reasonKey(m[4]), picked: m[5] })],
+  [new RegExp(`^Declined 1 (${ACTIVITIES.join('|')}) suggested for (${DAY}) (\\d\\d):00 as (${WORDS})${ENDING} \\(recommendation (${REC})\\)$`),
+    (m) => F.tap({ recId: m[9], activity: m[1], weekday: DAYS.indexOf(m[2]) + 1, hour: Number(m[3]), reason: reasonKey(m[4]), picked: m[5],
+      cut: m[6] === undefined ? undefined : Number(m[6]), easy: m[7] ? true : undefined, off: m[8] ? true : undefined })],
   [new RegExp(`^Declined 1 (${ACTIVITIES.join('|')}) suggested for (${DAY}) (\\d\\d):00 \\(recommendation (${REC}), no reason given\\)$`),
     (m) => F.decline({ recId: m[4], activity: m[1], weekday: DAYS.indexOf(m[2]) + 1, hour: Number(m[3]) })],
   [new RegExp(`^Earlier: (\\d{1,8}) (accepts|declines with no reason given|declines as (${WORDS}))$`),
@@ -388,6 +400,9 @@ export function parseStanding(text) {
   return m ? { reason: reasonKey(m[2]), count: Number(m[1]), since: m[3] ?? null, slots: slotsOf(m[4]) } : null;
 }
 export function parseTap(text) {
-  const m = new RegExp(`^Declined 1 (${ACTIVITIES.join('|')}) suggested for (${DAY}) (\\d\\d):00 as (${WORDS})(?:, moved to (\\d\\d:\\d\\d))? \\((?:recommendation )(${REC})\\)$`).exec(text);
-  return m ? { activity: m[1], weekday: DAYS.indexOf(m[2]) + 1, hour: Number(m[3]), reason: reasonKey(m[4]), recId: m[6], ...(m[5] ? { picked: m[5] } : {}) } : null;
+  const m = new RegExp(`^Declined 1 (${ACTIVITIES.join('|')}) suggested for (${DAY}) (\\d\\d):00 as (${WORDS})${ENDING} \\((?:recommendation )(${REC})\\)$`).exec(text);
+  return m ? {
+    activity: m[1], weekday: DAYS.indexOf(m[2]) + 1, hour: Number(m[3]), reason: reasonKey(m[4]), recId: m[9],
+    ...(m[5] ? { picked: m[5] } : {}), ...(m[6] ? { cut: Number(m[6]) } : {}), ...(m[7] ? { easy: true } : {}), ...(m[8] ? { off: true } : {}),
+  } : null;
 }
