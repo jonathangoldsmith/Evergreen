@@ -28,6 +28,9 @@ struct WatchState: Codable, Hashable, Sendable {
     var today: String
     /// Tomorrow's line, so the complication rolls over at midnight without the phone.
     var tomorrow: String? = nil
+    /// The next Evergreen workout still ahead today, for "Not today" (learning loop D55). Optional,
+    /// so a state saved before it still decodes (P3-R7).
+    var nextWorkoutId: String? = nil
     var sentAt: Date
 
     static let empty = WatchState(run: nil, inRange: "—", inRangeSpoken: "No days counted yet",
@@ -40,13 +43,20 @@ struct WatchState: Codable, Hashable, Sendable {
         return [Self.contextKey: data]
     }
 
-    init(run: Run?, inRange: String, inRangeSpoken: String, today: String, tomorrow: String? = nil, sentAt: Date) {
+    init(run: Run?, inRange: String, inRangeSpoken: String, today: String, tomorrow: String? = nil,
+         nextWorkoutId: String? = nil, sentAt: Date) {
         self.run = run
         self.inRange = inRange
         self.inRangeSpoken = inRangeSpoken
         self.today = today
         self.tomorrow = tomorrow
+        self.nextWorkoutId = nextWorkoutId
         self.sentAt = sentAt
+    }
+
+    /// Whether a tap queued for this run or workout is still waiting: the phone hasn't decided it.
+    func awaits(_ key: String) -> Bool {
+        key == nextWorkoutId || (run?.key == key && run?.decided == nil)
     }
 
     init?(_ dictionary: [String: Any]) {

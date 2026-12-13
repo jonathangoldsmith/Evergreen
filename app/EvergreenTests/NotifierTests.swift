@@ -102,6 +102,9 @@ struct NotifierTests {
         #expect(reminder.content.title == NotificationCopy.reminder(soon).title)
         #expect(reminder.content.body == NotificationCopy.reminder(soon).body)
         #expect(reminder.content.userInfo["open"] as? String == "today")      // a tap opens Today
+        // "Not today" on the reminder (learning loop D53): its category and the plan item it skips (P3-R4).
+        #expect(reminder.content.categoryIdentifier == NotificationAction.reminderCategory)
+        #expect(NotePayload(userInfo: reminder.content.userInfo)?.planItemId == soon.id)
         let trigger = try #require(reminder.trigger as? UNCalendarNotificationTrigger)
         let fires = try #require(Calendar.current.date(from: trigger.dateComponents))
         let expected = soon.slot.start.addingTimeInterval(-Notifier.reminderLead)

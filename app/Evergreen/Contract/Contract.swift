@@ -76,6 +76,10 @@ struct AgentAction: Codable, Hashable, Identifiable {
         /// A purchase or one of its later states, a one-off workout it added
         /// (break-in runs), and what happened after (the shopping beat).
         case purchase, cancelPurchase, purchaseOutcome, addWorkout
+        /// The person's own changes from the change sheet (learning loop Part 3), in
+        /// Swift only: the harness keeps no list of kinds. A skip takes the workout off
+        /// the plan; an ease keeps its slot and marks it kept easy.
+        case skip, ease
     }
 
     var id: String

@@ -5,7 +5,9 @@ import Foundation
 /// records it as the same decision as a Lock Screen tap, or drops it if the run
 /// has started or was already decided.
 struct WatchAnswer: Codable, Hashable, Sendable {
-    enum Kind: String, Codable, Sendable { case fresh, tired, sore, accept, keep }
+    /// `skip` is "Not today" for the next Evergreen workout, whose plan item id is
+    /// the `runKey` (learning loop D55); the others answer a training-calendar run.
+    enum Kind: String, Codable, Sendable { case fresh, tired, sore, accept, keep, skip }
 
     var id: String
     var runKey: String

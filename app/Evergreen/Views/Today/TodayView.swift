@@ -34,6 +34,7 @@ struct TodayView: View {
                     case .pain(let week): PainCheckInCard(week: week)
                     case .returnPlan: ReturnPlanCard()
                     case .effort(let workout): EffortCard(workout: workout)
+                    case .offer(let offer): OfferCard(offer: offer)
                     case .action(let action):
                         if let purchaseId = action.purchaseId {
                             PurchaseCard(purchaseId: purchaseId)

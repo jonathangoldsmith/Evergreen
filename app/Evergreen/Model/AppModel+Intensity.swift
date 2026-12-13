@@ -18,7 +18,13 @@ extension AppModel {
     /// The plan eases this workout: its reason says "kept easy" or "Easy pace: your
     /// load is up" (P2-A1). One test for the reason and the guess.
     func isKeptEasy(_ item: PlanItem) -> Bool {
-        focus(for: item) == .easy && insights.keepsEasy
+        (focus(for: item) == .easy && insights.keepsEasy) || easeAction(for: item) != nil
+    }
+
+    /// The person's "Keep it easy", or what they taught with it, in effect on this
+    /// workout (learning loop D44): the guess then reads "usually hard, kept easy".
+    func easeAction(for item: PlanItem) -> AgentAction? {
+        appliedActions.last { $0.planItemId == item.id && $0.kind == .ease && !isUndone($0) }
     }
 
     func intensity(for item: PlanItem) -> Intensity? {

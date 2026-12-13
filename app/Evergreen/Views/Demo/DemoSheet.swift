@@ -31,6 +31,12 @@ struct DemoSheet: View {
                     beat("Ask on the Lock Screen", detail: "A walk that ended 20 minutes ago: a notification asks how hard it was, with Easy, Moderate and Hard, and Today asks too until it's answered.") {
                         Task { await model.askEffortDemo() }
                     }
+                    beat("Not today, from the reminder", detail: "Sam, 11:30 AM: the reminder for his noon walk arrives now. Not today skips the walk without opening the app: no miss, no comeback.") {
+                        Task { await model.showReminderDemo() }
+                    }
+                    beat("What Evergreen noticed", detail: "Jordan rated his last two long runs Hard and skipped his last two strength sessions: Today asks once about each, and changes nothing without a yes.") {
+                        Task { await model.showOffersDemo() }
+                    }
                     beat("Coming back from an injury", detail: "An injury last month: Today offers a 4-week walk-run plan on your usual days, and pauses Runna's runs while it lasts.") {
                         model.showReturnDemo()
                     }

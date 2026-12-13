@@ -7,13 +7,15 @@ enum ActionCopy {
         switch action.kind {
         case .bookComeback: "Booked comeback"
         case .move: "Saved your workout"
-        case .shrink: "Made it fit"
+        case .shrink: action.id.hasPrefix("user-") ? "Made it shorter" : "Made it fit"
         case .addRoutine: "Added routine"
         case .note: action.title ?? "Noted"
         case .purchase: action.title ?? "Bought \(action.purchase?.item ?? "something")"
         case .cancelPurchase: action.title ?? "Cancelled"
         case .purchaseOutcome: action.title ?? "Done"
         case .addWorkout: action.title ?? "Added a workout"
+        case .skip: "Skipped"
+        case .ease: "Kept it easy"
         }
     }
 
@@ -28,6 +30,8 @@ enum ActionCopy {
         case .cancelPurchase: "arrow.uturn.backward.circle"
         case .purchaseOutcome: "checkmark.seal"
         case .addWorkout: "figure.run"
+        case .skip: "calendar.badge.minus"
+        case .ease: "tortoise"
         }
     }
 
@@ -45,7 +49,14 @@ enum ActionCopy {
 
     /// "12:00 PM, 30 min → 6:30 PM, 15 min", old value struck through.
     static func beforeAfter(_ action: AgentAction) -> Text? {
-        switch (action.before, action.after) {
+        // An ease keeps the slot, so it only names the workout; a skip strikes it through.
+        if action.kind == .ease, let slot = action.after {
+            return Text("\(slot.start.formatted(.dateTime.weekday(.wide))) \(slot.summary)").fontWeight(.semibold)
+        }
+        if action.kind == .skip, let before = action.before {
+            return Text("\(before.start.formatted(.dateTime.weekday(.wide))) \(before.summary)").strikethrough().foregroundStyle(Theme.textMuted)
+        }
+        return switch (action.before, action.after) {
         case let (before?, after?):
             Text("\(Text(before.summary).strikethrough().foregroundStyle(Theme.textMuted)) → \(Text(after.summary).fontWeight(.semibold))")
         case let (nil, after?) where action.kind == .addWorkout:
@@ -100,6 +111,11 @@ extension ActionCopy {
     /// the new length.
     static func moveChange(_ action: AgentAction) -> Text? {
         guard let before = action.before, let after = action.after else { return nil }
+        // The person's own shorter workout keeps its time, so the lengths change: "Sun 8:30 AM · 90 min → 45 min".
+        if action.id.hasPrefix("user-"), before.start == after.start {
+            let old = Text("\(before.minutes) min").strikethrough().foregroundStyle(Theme.textMuted)
+            return Text("\(dayClock(before.start)) · \(old) → \(Text("\(after.minutes) min").fontWeight(.semibold))")
+        }
         let old = dayClock(before.start)
         var new = dayClock(after.start)
         if after.minutes != before.minutes { new += ", \(after.minutes) min" }

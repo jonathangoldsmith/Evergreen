@@ -20,6 +20,8 @@ enum TodayUrgency: Int, Comparable, CaseIterable, Sendable {
     case note
     /// "How hard was yesterday's run?" for a workout with no rating (learning loop D27).
     case effort
+    /// "Keep Wednesday runs easy from now on?" or "Leave Thursday runs off?" (learning loop D52, D54).
+    case offer
 
     static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
 }

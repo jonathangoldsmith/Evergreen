@@ -13,6 +13,8 @@ enum TodayCard: Hashable, Identifiable {
     case action(AgentAction)
     /// How hard a recent workout felt, when it has no rating (learning loop D27).
     case effort(Workout)
+    /// A question from what the person already did: two Hard ratings or two skips (learning loop D52, D54).
+    case offer(LearningOffer)
 
     var id: String {
         switch self {
@@ -21,6 +23,7 @@ enum TodayCard: Hashable, Identifiable {
         case .returnPlan: "return"
         case .action(let action): "action-\(action.id)"
         case .effort(let workout): "effort-\(workout.id)"
+        case .offer(let offer): "offer-\(offer.id)"
         }
     }
 

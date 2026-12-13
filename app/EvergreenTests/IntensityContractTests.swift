@@ -30,7 +30,10 @@ struct IntensityContractTests {
         #expect(try actions("MORNING_CHECK") == ["check.fresh|Fresh|false", "check.tired|Tired|false", "check.sore|Sore|false"])
         #expect(try actions("PAIN_CHECKIN") == ["pain.no|No|false", "pain.aLittle|A little|true", "pain.yes|Yes|true"])
         #expect(try actions("SWAP_DONE") == ["swap.undo|Undo|false"])
-        #expect(Set(NotificationAction.fixedCategories.map(\.identifier)) == ["MORNING_CHECK", "PAIN_CHECKIN", "SWAP_DONE", "EFFORT_ASK"])
+        // Part 3 adds the reminder's "Not today" (I17); the others keep their ids and buttons (P11).
+        #expect(try actions("WORKOUT_REMINDER") == ["plan.skip|Not today|false"])
+        #expect(Set(NotificationAction.fixedCategories.map(\.identifier))
+            == ["MORNING_CHECK", "PAIN_CHECKIN", "SWAP_DONE", "EFFORT_ASK", "WORKOUT_REMINDER"])
     }
 
     /// P2-A1: a workout is "kept easy" exactly when its reason says the load keeps it easy.

@@ -109,30 +109,79 @@ actor MemoryEngine {
         var id: String { "\(weekday)-\(hour)" }
     }
 
+    /// A length, kept-easy or left-off answer (learning loop Part 3): it covers
+    /// this weekday's (1 = Monday) workout of this activity at any time (D43).
+    struct Answer: Sendable, Equatable, Identifiable {
+        enum Kind: String, Sendable { case length, easy, off }
+        var kind: Kind
+        var weekday: Int
+        var activityType: String
+        /// The hour of the workout the answer was given about; the rule doesn't use it.
+        var hour: Int
+        /// The length the person picked, for a length answer.
+        var minutes: Int?
+        /// The answer's fact line, sent to the planner (D18).
+        var line: String = ""
+        var id: String { "\(kind.rawValue)-\(weekday)-\(activityType)" }
+    }
+
+    /// The skips that stood in the last 4 weeks for one weekday and activity (D54).
+    struct SkipGroup: Sendable, Equatable {
+        var weekday: Int
+        var activityType: String
+        /// The latest skip's hour, for the answer line (P3-R3).
+        var hour: Int
+        var at: [Date]
+        var recIds: [String]
+    }
+
     struct Change: Sendable, Equatable {
         var id: String
         var start: String
         var end: String
+        /// A kept-easy answer covers it (D44).
+        var easy = false
+        /// A left-off answer covers it (D54).
+        var skip = false
     }
 
     struct Draft: Sendable, Equatable {
         var changes: [Change] = []
         var learned: [Usual] = []
+        var answers: [Answer] = []
+        var skips: [SkipGroup] = []
     }
 
-    /// A "Usually" answer with the time the person picked. False when the
-    /// memory didn't store it. `sending` stages its Amplitude events for the
-    /// next sync.
+    /// A "Usually" answer with what the person picked (a time, a length, kept
+    /// easy or left off), or a plain skip ("not today" with nothing picked, D46).
+    /// False when the memory didn't store it. `sending` stages its Amplitude
+    /// events for the next sync.
     func tap(personaKey: String, recId: String, activityType: String, weekday: Int, hour: Int,
-             reason: String, picked: String, now: Date, sending: Bool) -> Bool {
+             reason: String, picked: String? = nil, cut: Int? = nil, easy: Bool = false, off: Bool = false,
+             now: Date, sending: Bool) -> Bool {
         setSending(sending)
         // The memory's tap time is UTC with a Z, which is this formatter's default.
-        let answer = call("memoryTap", [
+        var args: [String: Any] = [
             "root": root, "user": userId(personaKey), "recId": recId, "activityType": activityType,
-            "weekday": weekday, "hour": hour, "action": "declined", "reason": reason, "picked": picked,
+            "weekday": weekday, "hour": hour, "action": "declined", "reason": reason,
             "now": ISO8601DateFormatter().string(from: now),
-        ])
-        return answer["written"] as? Bool == true
+        ]
+        if let picked { args["picked"] = picked }
+        if let cut { args["cut"] = cut }
+        if easy { args["easy"] = true }
+        if off { args["off"] = true }
+        return call("memoryTap", args)["written"] as? Bool == true
+    }
+
+    /// Forgets one answer or skip by its recommendation id (an Undone skip, D47).
+    func forgetRecommendation(personaKey: String, recId: String) -> Bool {
+        call("memoryForget", ["root": root, "user": userId(personaKey), "what": "recommendation", "recId": recId])["ok"] as? Bool == true
+    }
+
+    /// Forgets the length, kept-easy or left-off answer for one weekday and activity.
+    func forgetAnswer(personaKey: String, kind: Answer.Kind, weekday: Int, activityType: String) -> Bool {
+        call("memoryForget", ["root": root, "user": userId(personaKey), "what": "answer", "kind": kind.rawValue,
+                              "weekday": weekday, "activityType": activityType])["ok"] as? Bool == true
     }
 
     /// The planned workouts a usual time moves, and the usual times held. Nil
@@ -147,7 +196,7 @@ actor MemoryEngine {
         let changes = (answer["changes"] as? [[String: Any]] ?? []).compactMap { row -> Change? in
             guard let id = row["id"] as? String, let start = row["start"] as? String, let end = row["end"] as? String
             else { return nil }
-            return Change(id: id, start: start, end: end)
+            return Change(id: id, start: start, end: end, easy: row["easy"] as? Bool == true, skip: row["skip"] as? Bool == true)
         }
         let learned = (answer["learned"] as? [[String: Any]] ?? []).compactMap { row -> Usual? in
             guard let weekday = row["weekday"] as? Int, let hour = row["hour"] as? Int,
@@ -155,7 +204,24 @@ actor MemoryEngine {
             else { return nil }
             return Usual(weekday: weekday, hour: hour, picked: picked, reason: reason, line: row["line"] as? String ?? "")
         }
-        return Draft(changes: changes, learned: learned)
+        let given = answer["answers"] as? [String: Any] ?? [:]
+        let answers = [("lengths", Answer.Kind.length), ("easy", .easy), ("off", .off)].flatMap { key, kind in
+            (given[key] as? [[String: Any]] ?? []).compactMap { row -> Answer? in
+                guard let weekday = row["weekday"] as? Int, let type = row["activityType"] as? String,
+                      let hour = row["hour"] as? Int
+                else { return nil }
+                return Answer(kind: kind, weekday: weekday, activityType: type, hour: hour, minutes: row["minutes"] as? Int,
+                              line: row["line"] as? String ?? "")
+            }
+        }
+        let skips = (answer["skips"] as? [[String: Any]] ?? []).compactMap { row -> SkipGroup? in
+            guard let weekday = row["weekday"] as? Int, let type = row["activityType"] as? String,
+                  let hour = row["hour"] as? Int, let at = row["at"] as? [Double]
+            else { return nil }
+            return SkipGroup(weekday: weekday, activityType: type, hour: hour,
+                             at: at.map { Date(timeIntervalSince1970: $0 / 1000) }, recIds: row["ids"] as? [String] ?? [])
+        }
+        return Draft(changes: changes, learned: learned, answers: answers, skips: skips)
     }
 
     /// What the planner reads from the memory (D12, D18): the planner text, plus the
@@ -167,7 +233,9 @@ actor MemoryEngine {
             Self.log.error("planner text unavailable: \(answer["error"] as? String ?? "unknown", privacy: .public)")
             return nil
         }
-        let usual = draft(personaKey: personaKey, plan: [], busy: [], now: now, timeZone: timeZone)?.learned.map(\.line) ?? []
+        let held = draft(personaKey: personaKey, plan: [], busy: [], now: now, timeZone: timeZone)
+        // Every answer in effect goes as a fact: usual times, and Part 3's lengths, kept easy and left off.
+        let usual = (held?.learned.map(\.line) ?? []) + (held?.answers.map(\.line) ?? [])
         return .init(plannerText: text,
                      facts: Self.factLines(text).map { .init(text: $0, kind: nil) }
                          + usual.filter { !$0.isEmpty }.map { .init(text: $0, kind: "preference") })

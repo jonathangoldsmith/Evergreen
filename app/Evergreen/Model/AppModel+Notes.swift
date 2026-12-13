@@ -1,8 +1,11 @@
 import Foundation
+import os
 
 /// Guardrail notifications (plan items 7 and 17): what to schedule, and what
 /// each Lock Screen button does.
 extension AppModel {
+    static let notesLog = Logger(subsystem: "com.evergreentraining.app", category: "notifications")
+
     /// The notes for the training runs ahead and this Sunday's pain question,
     /// within the 2-a-day budget (design decision 10, R9).
     var guardrailNotes: [GuardrailNote] {
@@ -55,6 +58,21 @@ extension AppModel {
                 await notifier.sendNow(copy, id: id, category: NotificationAction.swapCategory(id: id, flag: flag),
                                        payload: NotePayload(run: run, flag: flag))
             }
+        case .skipWorkout:
+            // Only a workout still ahead today: a reminder left on screen for one moved since
+            // is matched by its id, and an old one does nothing (learning loop D53).
+            guard let id = payload?.planItemId,
+                  let item = plan.first(where: { $0.id == id && calendar.isDate($0.slot.start, inSameDayAs: now) })
+            else {
+                Self.notesLog.info("A reminder's Not today found no workout still ahead today")
+                return
+            }
+            guard skip(item) else {
+                Self.notesLog.info("A reminder's Not today couldn't skip the workout")
+                return
+            }
+            // The app may be in the background: its answer lands before iOS can suspend it.
+            if let action = skipAction(for: item) { await pendingSkipTaps[action.id]?.value }
         case .painNo, .painALittle, .painYes:
             guard let answer = action.painAnswer,
                   let week = payload?.weekStart ?? PainWeek.openWeek(at: now, calendar: calendar) else { return }

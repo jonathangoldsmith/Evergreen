@@ -22,6 +22,9 @@ extension AppModel {
         if let workout = effortCardWorkout {
             ranked.append(.init(card: .effort(workout), urgency: .effort, at: workout.end))
         }
+        for offer in learningOffers {
+            ranked.append(.init(card: .offer(offer), urgency: .offer, at: offer.latest))
+        }
         return TodayCard.ordered(ranked)
     }
 
@@ -48,6 +51,12 @@ extension AppModel {
             return purchaseState(purchaseId)?.status == .awaitingApproval ? .ask : .undoable
         }
         if action.kind == .note { return .note }
+        // A skipped workout is no longer in `plan`: its Undo stays until it would have
+        // started, found by its own slot (learning loop D45, finding P3-F1).
+        if action.kind == .skip {
+            guard let before = action.before, before.start > now else { return nil }
+            return .undoable
+        }
         guard let id = action.planItemId, let item = plan.first(where: { $0.id == id }),
               completion(for: item) == nil, item.slot.start > now
         else { return nil }
@@ -84,6 +93,15 @@ extension AppModel {
         appliedActions.last {
             $0.planItemId == item.id && ($0.kind == .move || $0.kind == .shrink) && !isUndone($0)
         }
+    }
+
+    /// The row's badge (DESIGN.md's list, no new badge): "Moved" when the start
+    /// changed, "Changed" when only the length or the effort did (learning loop Part 3).
+    func changeBadge(for item: PlanItem) -> String? {
+        if let moved = movedAction(for: item), let before = moved.before, let after = moved.after {
+            return before.start != after.start ? "Moved" : "Changed"
+        }
+        return easeAction(for: item) != nil ? "Changed" : nil
     }
 
     /// How many workouts are on the plan: "three".
