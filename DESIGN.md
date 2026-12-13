@@ -140,12 +140,15 @@ The person shares it with anyone they choose (a friend, a partner, a trainer); t
 ## Motion
 
 - **Approach:** minimal-functional
-- **Easing:** enter(ease-out) exit(ease-out) move(ease-in-out)
-- **Duration:** micro 80ms, short 200ms, medium 300ms, long 600ms
+- **Easing:** enter(ease-out) exit(ease-out) move(ease-in-out), always the strong curves: ease-out is `cubic-bezier(0.23, 1, 0.32, 1)`, ease-in-out is `cubic-bezier(0.77, 0, 0.175, 1)`. In the app they are `Theme.Motion`; on the website, `--ease-out`.
+- **Duration:** micro 80ms, press 160ms, short 200ms, medium 300ms, long 600ms
+- **Functional motion:** only to bridge a change the person just caused: an answered card on Today, a sheet's next question, the end of onboarding. It never plays when a screen opens. Under Reduce Motion it keeps the fade and drops the movement.
+- **Press:** primary and ghost buttons dim and shrink to 0.97. Rows only dim.
 - **Authored moments:** only the pine buddy, and only from its own body (no confetti, particles or extra art). Each is still under Reduce Motion.
   - **Hi:** arm up (300ms ease-out), about 2.5 swings at 2 per second, arm down (300ms). Welcome loops it after a 1.6s rest; Today waves once when it opens, then walks.
-  - **Order placed:** three 500ms hops with arms pumping and a squash on each landing, then a small bounce; a success haptic.
-- Onboarding's Permissions page slides in (300ms ease-in-out).
+  - **Order placed:** three 500ms hops with arms pumping and a squash on each landing, then one small bounce; a success haptic.
+  - **Workout finished:** on the Done sheet, the tier just earned fills from its base to its tip as the buddy lands its first hop.
+- Onboarding pages push: the new one slides in as the old one leaves the other way (300ms ease-in-out). Back reverses it. The last page fades into Today.
 
 ## Decisions Log
 
@@ -165,3 +168,4 @@ The person shares it with anyone they choose (a friend, a partner, a trainer); t
 | 2026-12-07 | Demo clips on the website | Founder asked for demo videos on the homepage, as a carousel with one phone per clip. They are recordings of the app, not new illustration: one plays at a time and only while on screen, there is a Pause button, and nothing plays under Reduce Motion. The controls and the playback line use the text color, so the accent stays the agent's |
 | 2026-12-08 | Change sheet and learned moves | Learning loop plan, decisions D7, D9 and D11: the system pop-up for moving a workout becomes a sheet that can ask "usually, or just this once?". A move Evergreen makes from the answer shows on the row with the "Moved" badge and can be put back or stopped in the sheet. It stays off Today's card, which shows only the newest action |
 | 2026-12-09 | The intensity word and the effort question | Learning loop Part 2 (D8, D16, D17, D24 to D28, D33): the plan row says how hard a workout will likely feel in one word on Apple Fitness's bands, the sheet and preview add a talk test, and Evergreen asks how hard a finished workout felt (Done sheet, Today card, Lock Screen). Answers are the person's own data: they are kept on the phone, go to Apple Health when allowed and to the planner with the history when uploads are allowed, and Your data can forget them |
+| 2026-12-12 | Motion bridges an answer | Founder's go-ahead after an animation audit: "everything else stays still" is about decoration. A change the person causes may be bridged with a short fade or push, and buttons may give a little when pressed. Screens still open without motion |

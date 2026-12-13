@@ -8,28 +8,34 @@ struct OnboardingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var page = Page.welcome
 
-    /// Pages slide in, or fade under Reduce Motion (design decision 16).
-    private var pageTransition: AnyTransition { reduceMotion ? .opacity : .move(edge: .trailing) }
+    /// Pages push in from the right and out to the left, or fade under Reduce
+    /// Motion (design decision 16). Welcome and the friend's page each keep to
+    /// one side, so Back goes the other way.
+    private var push: AnyTransition { reduceMotion ? .opacity : Theme.Motion.push }
+    private func side(_ edge: Edge) -> AnyTransition { reduceMotion ? .opacity : .move(edge: edge) }
 
     enum Page { case welcome, permissions, range, friend }
 
     var body: some View {
-        Group {
+        // A stack, not a Group, so onboarding leaves as one piece: through a Group,
+        // the last page would push out to the left as Today fades in.
+        ZStack {
             switch page {
             case .welcome:
                 WelcomeView(onStart: { page = .permissions }, onFriendCode: { page = .friend })
+                    .transition(side(.leading))
             case .permissions:
                 PermissionsView(onContinue: { page = .range })
-                    .transition(pageTransition)
+                    .transition(push)
             case .range:
                 RangeSetupView(onFinish: finish)
-                    .transition(pageTransition)
+                    .transition(push)
             case .friend:
                 FriendSetupView(onBack: { page = .welcome })
-                    .transition(pageTransition)
+                    .transition(side(.trailing))
             }
         }
-        .animation(.easeInOut(duration: 0.3), value: page)
+        .animation(Theme.Motion.move(), value: page)
     }
 
     /// Onboarding ends, then the agent's first tick (`completeOnboarding`).

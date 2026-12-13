@@ -13,8 +13,8 @@ struct RangeSetupView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step = Step.consent
 
-    /// Steps slide in, or fade under Reduce Motion (design decision 16).
-    private var pageTransition: AnyTransition { reduceMotion ? .opacity : .move(edge: .trailing) }
+    /// Steps push like pages, or fade under Reduce Motion (design decision 16).
+    private var stepTransition: AnyTransition { reduceMotion ? .opacity : Theme.Motion.push }
 
     enum Step: Int, CaseIterable { case consent, calendars, injury, backtest }
 
@@ -28,6 +28,7 @@ struct RangeSetupView: View {
                         .foregroundStyle(Theme.textMuted)
                         .frame(minHeight: 44)
                 }
+                .padding(.horizontal, Theme.md)
             }
             Group {
                 switch step {
@@ -37,10 +38,11 @@ struct RangeSetupView: View {
                 case .backtest: BacktestStep(onDone: next)
                 }
             }
-            .transition(pageTransition)
+            // Inside the transition, so a step leaves the screen, margins and all.
+            .padding(.horizontal, Theme.md)
+            .transition(stepTransition)
         }
-        .animation(.easeInOut(duration: 0.3), value: step)
-        .padding(.horizontal, Theme.md)
+        .animation(Theme.Motion.move(), value: step)
         .padding(.bottom, Theme.lg)
         .background(Theme.surface)
     }

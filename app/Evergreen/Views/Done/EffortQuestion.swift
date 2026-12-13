@@ -8,6 +8,7 @@ struct EffortQuestion: View {
     let completion: Completion
 
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var answered: Intensity.Word?
     @State private var failed: Intensity.Word?
     @State private var saving = false
@@ -21,8 +22,9 @@ struct EffortQuestion: View {
                     .font(.body)
                     .foregroundStyle(Theme.textMuted)
                     .multilineTextAlignment(.center)
+                    .transition(Theme.Motion.swap)
             }
-        } else if model.asksEffort(for: completion) {
+        } else if asks {
             VStack(spacing: Theme.sm) {
                 Text(Self.ask)
                     .font(.headline)
@@ -46,14 +48,20 @@ struct EffortQuestion: View {
                 .disabled(saving)
             }
             .accessibilityElement(children: .contain)
+            .transition(Theme.Motion.swap)
         }
     }
+
+    /// The rating counts before Apple Health has it, so the question stays until
+    /// there's a line to take its place.
+    private var asks: Bool { saving || model.asksEffort(for: completion) }
 
     private func answer(_ word: Intensity.Word) {
         saving = true
         Task {
             if await model.rate(completion.workoutId, word, source: .done) {
-                answered = word
+                // The buddy and the points above move down as the buttons go.
+                withAnimation(reduceMotion ? nil : Theme.Motion.enter()) { answered = word }
                 failed = nil
             } else {
                 failed = word

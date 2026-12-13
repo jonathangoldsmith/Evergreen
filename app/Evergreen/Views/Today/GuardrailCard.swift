@@ -11,7 +11,7 @@ struct GuardrailCard: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        Group {
+        SwapContent {
             if let decision = model.decision(for: run) {
                 decided(decision)
             } else if let flag = model.flag(for: run) {

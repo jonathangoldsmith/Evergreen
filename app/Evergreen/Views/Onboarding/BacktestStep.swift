@@ -19,17 +19,20 @@ struct BacktestStep: View {
         VStack(alignment: .leading, spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.md) {
-                    switch stage {
-                    case .loading: loading
-                    case .thin: thin
-                    case .asking: asking
-                    case .reveal: reveal
+                    Group {
+                        switch stage {
+                        case .loading: loading
+                        case .thin: thin
+                        case .asking: asking
+                        case .reveal: reveal
+                        }
                     }
+                    .transition(Theme.Motion.swap)
                 }
                 .padding(.top, Theme.lg)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            footer.padding(.top, Theme.md)
+            footer.padding(.top, Theme.md).transition(Theme.Motion.swap)
         }
         .task { await load() }
     }

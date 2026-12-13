@@ -23,7 +23,7 @@ struct WeekPlanView: View {
                         .foregroundStyle(Theme.accent)
                         .accessibilityAddTraits(.isHeader)
                         .padding(.bottom, Theme.sm)
-                    content
+                    content.transition(Theme.Motion.swap)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, Theme.md)

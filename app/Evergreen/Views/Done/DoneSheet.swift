@@ -8,7 +8,11 @@ struct DoneSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown = 0
+    @State private var shown = 0.0
+
+    /// The system's sheet takes about this long to come up, and doesn't say when
+    /// it has. The count and the buddy wait for it.
+    static let rise = 0.5
 
     var body: some View {
         // Centered when it fits; scrolls when large text makes it taller than the sheet.
@@ -40,16 +44,13 @@ struct DoneSheet: View {
 
     /// 600 ms ease-out count-up; none under Reduce Motion (DESIGN.md Motion).
     private func countUp() async {
-        let target = completion.points
+        let target = Double(completion.points)
         guard !reduceMotion else {
             shown = target
             return
         }
-        let steps = 30
-        for step in 1...steps {
-            try? await Task.sleep(for: .milliseconds(20))
-            let t = Double(step) / Double(steps)
-            shown = Int((Double(target) * (1 - pow(1 - t, 3))).rounded())
-        }
+        // Dropped as the sheet comes up: the next go does the counting.
+        do { try await Task.sleep(for: .seconds(Self.rise)) } catch { return }
+        withAnimation(Theme.Motion.enter(Theme.Motion.long)) { shown = target }
     }
 }

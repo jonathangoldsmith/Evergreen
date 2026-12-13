@@ -8,6 +8,7 @@
   --shadow: 0 2px 8px rgba(21, 32, 27, .06);
   --display: "General Sans", system-ui, sans-serif;
   --ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -41,9 +42,14 @@ h1, h2, h3, p { margin: 0; }
 /* Buttons */
 .button { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border-radius: 12px; border: 0;
   font: 600 15px/1 var(--ui); text-decoration: none; cursor: pointer; background: var(--accent); color: var(--on-accent); }
-.button:hover { color: var(--on-accent); filter: brightness(1.08); }
+.button:hover { color: var(--on-accent); }
 .button.ghost { background: transparent; color: var(--text); border: 1px solid var(--rule); }
 .button.large { min-height: 52px; padding: 0 24px; font-size: 17px; }
+/* Real buttons only: the ones drawn inside the agent cards are pictures */
+:is(a, button).button { transition: transform .16s var(--ease-out), filter .15s ease; }
+:is(a, button).button:active:not(:disabled) { transform: scale(.97); }
+@media (hover: hover) and (pointer: fine) { :is(a, button).button:hover { filter: brightness(1.08); } }
+@media (prefers-reduced-motion: reduce) { :is(a, button).button:active:not(:disabled) { transform: none; filter: brightness(.92); } }
 
 /* Hero */
 .hero { text-align: center; padding-block: 64px 48px; }
@@ -74,10 +80,9 @@ p.signup-note { margin-top: 4px; font-size: 15px; min-height: 22px; }
 @media (max-width: 420px) { .reel { --clip: 232px; gap: 24px; } }
 
 /* The phone: a plain bezel around the recording, which already has the status bar */
-.phone { padding: 8px; border-radius: 40px; background: #15201B; transition: opacity .2s ease-out; }
+.phone { padding: 8px; border-radius: 40px; background: #15201B; transition: opacity .2s var(--ease-out); }
 .phone video { display: block; width: 100%; height: auto; aspect-ratio: 440 / 956; border-radius: 32px; background: #F7F8F6; cursor: pointer; }
 @media (prefers-color-scheme: dark) { .phone { background: var(--rule); } }
-@media (prefers-reduced-motion: reduce) { .phone { transition: none; } }
 
 /* Under each phone: the playback line, then what the clip shows */
 .clip-bar { display: block; height: 2px; margin: 16px 8px 12px; background: var(--rule); }
@@ -87,7 +92,7 @@ p.signup-note { margin-top: 4px; font-size: 15px; min-height: 22px; }
 
 /* Once the script runs, the clips that aren't playing step back */
 .demo.is-live .clip:not([aria-current="true"]) .phone { opacity: .5; }
-.demo.is-live .clip:not([aria-current="true"]) .phone:hover { opacity: .75; }
+@media (hover: hover) and (pointer: fine) { .demo.is-live .clip:not([aria-current="true"]) .phone:hover { opacity: .75; } }
 .demo.is-live .clip:not([aria-current="true"]) .clip-title { color: var(--muted); }
 
 .reel-controls { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 32px; }

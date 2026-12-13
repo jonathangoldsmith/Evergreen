@@ -10,6 +10,8 @@ struct PineBuddy: View {
     var pose: Pose = .standing
     /// Tiers filled, bottom up (0–3). nil fills all three.
     var filled: Int? = nil
+    /// Tiers on their way on top of `filled`: 0.5 is half of the next one, from its base up.
+    var growing: Double = 0
     /// Where the walk cycle is, -1…1 (walking only).
     var stride: Double = 0
     /// Waving: how far the arm is up, 0…1, and where the hand is in its swing, -1…1.
@@ -91,8 +93,14 @@ struct PineBuddy: View {
         ]
         for (index, tier) in tiers.enumerated() {
             let path = tierPath(tip: tier.tip, base: tier.base, half: tier.half, scallops: tier.scallops)
-            let solid = filled.map { index < $0 } ?? true
-            context.fill(path, with: .color(solid ? Self.leaf : Theme.surface))
+            let fill = filled.map { min(1, max(0, Double($0) + growing - Double(index))) } ?? 1
+            context.fill(path, with: .color(fill < 1 ? Theme.surface : Self.leaf))
+            if fill > 0, fill < 1 {
+                var rising = context
+                let box = path.boundingRect
+                rising.clip(to: Path(box.divided(atDistance: box.height * fill, from: .maxYEdge).slice))
+                rising.fill(path, with: .color(Self.leaf))
+            }
             context.stroke(path, with: .color(Self.line), style: stroke)
         }
 
