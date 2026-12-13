@@ -22,10 +22,10 @@ PYTHONPATH=. uv run uvicorn api.index:app --reload --port 8000
 | `GET /health` | Which keys are configured (never their values) |
 | `GET /privacy` | Redirects (308) to the privacy policy on the website, `https://evergreenwellness.app/privacy` (`website/privacy.html`; `PRIVACY_URL` overrides). Open. |
 | `POST /waitlist` | `{email, source, website}` → `{ok}`: the website's early-access form. Open, capped per caller IP (`WAITLIST_PER_HOUR`, default 10), callable from the pages in `WEBSITE_ORIGINS` (CORS). Keeps the email once, lowercased, in the `waitlist` table; a repeat or a filled-in `website` (a hidden field only bots fill) gets the same answer. 422 for a non-address, 503 without a database. |
-| `POST /warm` | Loads the two SIE models before the demo, since cold starts can take minutes |
-| `POST /evidence` | `{purchaseKind, query}` → `{evidence, live}`, the shape `EvidenceClient.swift` expects. Cached passages until Senso is wired. Needs the secret when one is set, and is capped per caller IP (`EVIDENCE_PER_HOUR`, default 60). |
+| `POST /warm` | Loads the two SIE models before the demo, since cold starts can take minutes. 503 when paid calls are stopped (see [Spending limits](#spending-limits)). |
+| `POST /evidence` | `{purchaseKind, query}` → `{evidence, live}`, the shape `EvidenceClient.swift` expects. Cached passages until Senso is wired. Needs the secret when one is set, and is capped per caller (`EVIDENCE_PER_HOUR`, default 60). |
 | `POST /workouts/recommend` | The next 7 days from health data, shoe condition and memory: `{persona, now, shoes?, newPairArrives?, raceDate?, busy[]}` → `{summary, signals, actions[], memoryUsed, source, auditId}`. Needs the secret. With a `user`, it also needs that user's device token (range plan task T12). |
-| `POST /shoes/prefetch?persona=jordan` | Researches shoes on the web now (Nimble + SIE, about 30 s) and stores them in the database when configured. Needs the secret. |
+| `POST /shoes/prefetch?persona=jordan` | Researches shoes on the web now (Nimble + SIE, about 30 s) and stores them in the database when configured. Needs the secret. 503, saving nothing, when paid calls are stopped. |
 | `GET /audit/recent?persona=jordan&limit=20` | The latest recommendations from the database. Needs the secret; 503 when it's off. |
 | `GET /audit/{auditId}` | One full audit record. Needs the secret. |
 | `POST /devices` | `{user}` → `{token}`: registers an install once (eng review D7). Needs the shared secret; every `/users/{user}/...` route below needs `Authorization: Bearer <token>` for that user instead. |
@@ -104,6 +104,50 @@ Purchases unlock once the person passes a Persona age check (18+). Only a yes/no
 
 `/shoes/recommend` returns `identity` and keeps every purchase `awaitingApproval` (with "Verify you're over 18 with Persona…" in `noticed`) until the person is verified; the audit record includes it. Verification state is stored in the database (`verifications` table; memory fallback). Blind RSA follows RFC 9474 (SHA-384 PSS, salt 48); Persona's token input hashes the nonce, MAC and key id as text, checked against Persona's published test vector in `tests/test_persona.py`. In sandbox, claims pass even if the flow wasn't completed.
 
+## Spending limits
+
+Three limits, all in `harness/ratelimit.py`. A setting is an environment variable; on Vercel, a changed variable only reaches the next deployment, so redeploy after setting one.
+
+**Per caller, per hour.** A caller is the user of a registered device token (`Authorization: Bearer`), else the IP; either is hashed first. A token that isn't registered counts as the IP. Past the limit the route answers 429 with `Retry-After`. If the database fails, each instance counts in its own memory.
+
+| Setting | Default | Routes |
+|---|---|---|
+| `EVIDENCE_PER_HOUR` | 60 | `/evidence` |
+| `SHOES_PER_HOUR` | 60 | `/shoes/recommend` (2 SIE calls, up to 2 Senso) |
+| `WORKOUTS_PER_HOUR` | 20 | `/workouts/recommend` (up to 7 SIE calls) |
+| `PREFETCH_PER_HOUR` | 2 | `/shoes/prefetch` (Nimble plus about 12 SIE calls, about 30 s) |
+| `WARM_PER_HOUR` | 4 | `/warm` (2 SIE calls, up to minutes) |
+| `VERIFY_PER_HOUR` | 10 | `/verify/start` and `/verify/check` together |
+| `DEVICES_PER_HOUR` | 10 | `/devices` |
+| `AUDIT_PER_HOUR` | 60 | `/audit/recent` and `/audit/{auditId}` together |
+| `WAITLIST_PER_HOUR` | 10 | `/waitlist` |
+
+A new route that costs money goes in `ratelimit.ROUTES`.
+
+**Per provider, per UTC day, for everyone together.** Each provider client counts a call in the `paid_calls` table before making it. 0 stops that provider.
+
+| Setting | Default | One call is |
+|---|---|---|
+| `SIE_CALLS_PER_DAY` | 2000 | one rerank or one chat |
+| `NIMBLE_CALLS_PER_DAY` | 200 | one search |
+| `SENSO_CALLS_PER_DAY` | 500 | one search |
+| `PERSONA_CALLS_PER_DAY` | 50 | one relay made, or one claim checked |
+
+**The kill switch.** `HARNESS_PAID_CALLS_OFF=1` stops all four providers. To stop them without a deployment, until midnight UTC, fill today's counts in Neon's SQL editor:
+
+```sql
+INSERT INTO paid_calls (provider, day, calls)
+SELECT p, to_char(now() AT TIME ZONE 'utc', 'YYYY-MM-DD'), 1000000000
+FROM unnest(ARRAY['sie', 'nimble', 'senso', 'persona']) AS p
+ON CONFLICT (provider, day) DO UPDATE SET calls = excluded.calls;
+```
+
+**When a provider is stopped**, `/workouts/recommend` and `/shoes/recommend` answer from their rules (`source: "rules"`) and `/evidence` from its cached passages (`live: false`), as they do on a timeout. `/warm`, `/shoes/prefetch` and `/verify/*` have nothing to fall back on: 503 with `detail` set to `paid_calls_off`, `daily_cap_reached` or `spend_counter_unavailable`.
+
+**The daily cap fails closed.** If the database can't count, or a Vercel deployment has none, no paid call goes out: people get the fallbacks until it's back, which is better than a bill nobody is counting. Off Vercel with no `DATABASE_URL`, the count is in memory, so the scripts still work.
+
+See today's counts with `SELECT * FROM paid_calls ORDER BY day DESC`.
+
 ## Database (Neon Postgres)
 
 Postgres on Neon's free plan, added to the Vercel project from the Marketplace (Storage → Neon), which sets `DATABASE_URL` in every environment. Off until `DATABASE_URL` (or `POSTGRES_URL`) is set: recommendations work the same without it; guardrail events, buddies, coach links and device tokens answer 503, and production's `/health` fails.
@@ -136,6 +180,6 @@ Live at **https://api.evergreenwellness.app** (Vercel project `evergreen-harness
 - Dependencies come from `requirements.txt`. `.vercelignore` keeps `.env`, tests and scripts out of the upload.
 - Environment variables (production): `SUPERLINKED_API_KEY`, `SENSO_API_KEY`, `NIMBLE_API_KEY`, `HARNESS_SECRET`. For guardrail events, the buddy, coach links and devices: `DATABASE_URL` from the Neon integration (they refuse with 503 without it). For buddy notes: `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (the .p8 file's contents) and `APNS_TOPIC` (`com.evergreentraining.app`); without them notes stay pending and drop after 24 hours.
 - `HARNESS_SECRET` is on: `/shoes/recommend`, `/evidence` and `/warm` need `X-Harness-Secret: <value from harness/.env>`; `/health`, `/privacy` and `/waitlist` stay open.
-- `/evidence` and `/shoes/recommend` allow 60 calls per caller IP per hour (`EVIDENCE_PER_HOUR`, `SHOES_PER_HOUR`), then answer 429 with `Retry-After`. The count is shared through the `rate_hits` table, which keeps only hashed IPs for an hour (`harness/ratelimit.py`).
+- The routes that cost money are capped per caller and per day, with a kill switch: see [Spending limits](#spending-limits). The hourly count is shared through the `rate_hits` table, which keeps only hashed callers (a device's user, or an IP) for an hour.
 - `/waitlist` allows 10 sign-ups per caller IP per hour (`WAITLIST_PER_HOUR`) through the same table. To read the list: `SELECT email, created_at, source FROM waitlist ORDER BY created_at` in Neon's SQL editor; to remove someone who asks, `DELETE FROM waitlist WHERE email = '...'`.
 - Redeploy: `cd harness && scripts/deploy.sh`. It deploys to production, then runs the deploy check, `scripts/smoke.py` (range plan task T1): `/health` must show the store on (production answers 503 without it), and a throwaway id's coach share must round-trip through the database before it's erased. A failing check exits 1. Before the demo: `POST /warm` with the header.
