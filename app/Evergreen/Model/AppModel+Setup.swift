@@ -8,7 +8,7 @@ extension AppModel {
     /// Bump when onboarding gains a step existing users should see.
     static let onboardingVersion = 1
     /// The consent screen's wording version, stored with each answer.
-    static let consentVersion = 1
+    static let consentVersion = 2
     private static let deferredKey = "range_setup_deferred_version"
 
     /// An existing user who hasn't seen the newest steps.

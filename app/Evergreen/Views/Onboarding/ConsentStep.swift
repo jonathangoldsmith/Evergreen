@@ -1,7 +1,9 @@
 import SwiftUI
 
-/// "What leaves your phone" (business notes BN2): asked before anything about
-/// the brake is uploaded. Research use is a separate tick, off by default.
+/// "What leaves your phone" (business notes BN2): asked before anything goes
+/// to the harness or Amplitude. Research use is a separate tick, off by default.
+/// Both lists must match what's sent, `BrakeSettingsSection`'s footer and
+/// website/privacy.html; a change here bumps `AppModel.consentVersion`.
 struct ConsentStep: View {
     let onDone: () -> Void
 
@@ -16,18 +18,19 @@ struct ConsentStep: View {
                         .font(.title2.weight(.semibold))
                         .foregroundStyle(Theme.text)
                         .accessibilityAddTraits(.isHeader)
-                    Text("To check my suggestions are right, I send a little to Evergreen's server under an anonymous ID. No name or email. You can delete it any time in Your data.")
+                    Text("To plan your week, check my suggestions and see how the app is used, I send this under anonymous IDs. No name or email. You can delete the copy on Evergreen's server any time in Your data.")
                         .font(.body)
                         .foregroundStyle(Theme.text)
                     list("Sent", symbol: "arrow.up.circle", items: [
-                        "Each suggestion and what you chose",
-                        "Your weekly pain answer and its follow-up questions",
-                        "An injury as yes or no, and how many months ago",
-                        "Your answers about last year's runs",
-                        "Your week's counts",
+                        "Your workouts, sleep and heart rate, to plan your week",
+                        "When you're busy, not what the events are",
+                        "Each suggestion, what you chose, missed workouts and your week's counts",
+                        "How you feel before a run, and your weekly pain answers",
+                        "Any recent injury, how many months ago, and your answers about last year's runs",
+                        "To Amplitude, for analytics: how you use the app, each workout's type and length, your device and rough location",
                     ])
                     list("Never sent", symbol: "lock", items: [
-                        "Your Apple Health data itself",
+                        "Heart rate variability",
                         "Where an injury or pain is",
                         "Calendar event titles",
                     ])
