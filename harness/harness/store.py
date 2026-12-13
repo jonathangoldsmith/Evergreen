@@ -81,6 +81,7 @@ DDL = [
 INDEXES = [
     "CREATE INDEX IF NOT EXISTS recommendations_created ON recommendations (created_at)",
     "CREATE INDEX IF NOT EXISTS devices_user ON devices (user_id)",
+    "CREATE INDEX IF NOT EXISTS devices_token ON devices (token_hash)",
     "CREATE INDEX IF NOT EXISTS coach_shares_token ON coach_shares (token_hash)",
     "CREATE INDEX IF NOT EXISTS coach_shares_user ON coach_shares (user_id)",
     "CREATE INDEX IF NOT EXISTS buddy_pairs_code ON buddy_pairs (code_hash)",

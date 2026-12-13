@@ -1,17 +1,15 @@
 import Foundation
 
 /// The harness's buddy routes (range plan item 22): invite, redeem, status,
-/// rename, unpair, and this device's push token. Same URL and secret as the
-/// planner. Failures carry the harness's reason, so the app can say it kindly.
+/// rename, unpair, and this device's push token. Same URL as the planner. Failures carry the harness's reason, so the app can say it kindly.
 struct BuddyClient: Sendable {
     let baseURL: URL
-    let secret: String
     let user: String
 
     static let timeout: TimeInterval = 10
 
     static func configured(user: String = DeviceIdentity.userId) -> BuddyClient? {
-        RecommendClient.configured().map { BuddyClient(baseURL: $0.baseURL, secret: $0.secret, user: user) }
+        RecommendClient.configured().map { BuddyClient(baseURL: $0.baseURL, user: user) }
     }
 
     struct Note: Codable, Hashable, Sendable {
@@ -55,7 +53,6 @@ struct BuddyClient: Sendable {
         for part in path.split(separator: "/") { url = url.appending(path: String(part)) }
         var request = URLRequest(url: url, timeoutInterval: Self.timeout)
         request.httpMethod = method
-        request.setValue(secret, forHTTPHeaderField: "X-Harness-Secret")
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try? JSONEncoder().encode(body)
@@ -66,7 +63,7 @@ struct BuddyClient: Sendable {
     private func call<T: Decodable>(_ method: String, _ path: String, _ body: [String: String]? = nil) async throws(Failure) -> T {
         let answer: (Data, Int)
         do {
-            answer = try await HarnessRequest.send(request(method, path, body), baseURL: baseURL, secret: secret, user: user)
+            answer = try await HarnessRequest.send(request(method, path, body), baseURL: baseURL, user: user)
         } catch { throw .unreachable }
         let status = answer.1
         guard (200..<300).contains(status) else {

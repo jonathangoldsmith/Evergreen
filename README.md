@@ -110,7 +110,8 @@ PYTHONPATH=. uv run uvicorn api.index:app --port 8000
 | `SENSO_API_KEY` | Live citations (falls back to cached passages) |
 | `NIMBLE_API_KEY` | Web research, only for the prefetch scripts |
 | `DATABASE_URL` | Postgres (Neon, set by the Vercel integration): people's data, candidate store and audit log |
-| `HARNESS_SECRET` | Protects the paid routes (`X-Harness-Secret` header) |
+| `HARNESS_SECRET` | Scripts and admin only (`X-Harness-Secret` header): `/warm`, `/shoes/prefetch`, `/audit/recent`. The app never carries it; each install signs with its own device token |
+| `DEVICES_PER_HOUR` | New installs registered per caller IP per hour (default 10; optional) |
 | `EVIDENCE_PER_HOUR`, `SHOES_PER_HOUR` | Calls per caller IP per hour on `/evidence` and `/shoes/recommend` before a 429 (default 60 each; optional) |
 | `WAITLIST_PER_HOUR`, `WEBSITE_ORIGINS` | Early-access sign-ups per caller IP per hour (default 10), and the comma-separated page origins allowed to post them (default the website and the local preview; optional) |
 | `PRIVACY_URL` | Where `GET /privacy` redirects (default `https://evergreenwellness.app/privacy`; optional) |
@@ -130,20 +131,24 @@ npm install && npm test
 
 ## The harness API
 
-| Route | Secret | What it returns |
+| Route | Caller | What it returns |
 |---|---|---|
 | `GET /health` | | Which services are configured |
 | `GET /privacy` | | Redirects to the privacy policy on the website (`website/privacy.html`), so this URL works for App Store Connect too |
 | `POST /waitlist` | | The website's early-access form: keeps the email once. Capped per caller IP |
-| `POST /warm` | ✓ | Loads the SIE models and stored candidates. Run before a demo. |
-| `POST /shoes/recommend` | ✓ | Shoe condition + a `Purchase`: the pick, every option with why it lost, citations, photos, the age-check state (`identity`), `auditId` |
-| `POST /workouts/recommend` | ✓ | The next 7 days as calendar-ready actions, with reasons, citations, optional suggestions, `auditId` |
-| `POST /evidence` | ✓ | Cited passages for a purchase (Senso). Capped per caller IP, like `/shoes/recommend` |
-| `POST /shoes/prefetch` | ✓ | Re-runs the web research into the database |
-| `GET /audit/recent`, `GET /audit/{id}` | ✓ | The audit trail |
-| `POST /verify/start` | ✓ | Starts a Persona age check: a `sessionToken` for the app to open Persona's flow (the relay secret stays on the server) |
-| `POST /verify/check` | ✓ | After the flow: redeems the Privacy Pass token and stores the yes/no claim |
-| `GET /verify/status` | ✓ | Whether the person is verified, and how |
+| `POST /devices` | | Registers an install and returns its own device token, once. Capped per caller IP |
+| `POST /warm` | secret | Loads the SIE models and stored candidates. Run before a demo. |
+| `POST /shoes/recommend` | device | Shoe condition + a `Purchase`: the pick, every option with why it lost, citations, photos, the age-check state (`identity`), `auditId` |
+| `POST /workouts/recommend` | device | The next 7 days as calendar-ready actions, with reasons, citations, optional suggestions, `auditId` |
+| `POST /evidence` | device | Cited passages for a purchase (Senso). Capped per caller IP, like `/shoes/recommend` |
+| `POST /shoes/prefetch` | secret | Re-runs the web research into the database |
+| `GET /audit/recent` | secret | The audit trail, everyone's |
+| `GET /audit/{id}` | device | One audit record, for the person it's about |
+| `POST /verify/start` | device | Starts a Persona age check: a `sessionToken` for the app to open Persona's flow (the relay secret stays on the server) |
+| `POST /verify/check` | device | After the flow: redeems the Privacy Pass token and stores the yes/no claim |
+| `GET /verify/status` | device | Whether the person is verified, and how |
+
+"Device" is the install's own token (`Authorization: Bearer …`); the shared secret works on those routes too, for scripts and demo personas.
 
 ```sh
 curl -s https://api.evergreenwellness.app/shoes/recommend \

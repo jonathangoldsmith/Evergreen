@@ -1,12 +1,11 @@
 """Per-caller caps on the routes that spend money (Senso search, SIE, web research, Persona) or
 minutes, and a daily cap on the paid provider calls themselves.
 
-A caller is the user of a registered device token (`Authorization: Bearer`), else the client's
-IP; either is hashed before it's kept. Vercel sets `x-real-ip` and `x-forwarded-for` itself, so a
-client can't pick its own IP, and a token that isn't registered counts as no token, so made-up
-tokens can't each get a fresh allowance. With a database the count is shared by every Vercel
-instance (table `rate_hits`); without one, or if the database fails, each instance counts in
-memory so a cap still holds on that instance.
+A caller is the client's IP: Vercel sets `x-real-ip` and `x-forwarded-for` itself, so a client
+can't pick its own. On the routes a device signs in to, it's the device's user instead (`device`),
+so people who share an IP each get their own allowance. Either is hashed before it's kept. With a
+database the count is shared by every Vercel instance (table `rate_hits`); without one, or if the
+database fails, each instance counts in memory so a cap still holds on that instance.
 
 Paid calls are counted per provider per UTC day, for all callers together (table `paid_calls`).
 Each provider client calls `paid_call` before it calls out. This cap fails closed: if the
@@ -15,16 +14,14 @@ database can't count, no paid call goes out, because a cap that can't be counted
 from __future__ import annotations
 
 import hashlib
-import hmac
 import os
 import threading
 import time
 from collections import deque
 from datetime import datetime, timedelta, timezone
 
-from fastapi import Depends, HTTPException, Request
+from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
-from fastapi.routing import APIRoute
 
 from harness import config, devices, store
 
@@ -35,32 +32,28 @@ _memory: dict[tuple[str, str], deque[float]] = {}
 _paid_memory: dict[tuple[str, str], int] = {}
 
 
+def _hashed(who: str) -> str:
+    return hashlib.sha256(who.encode()).hexdigest()[:32]
+
+
 def caller(request: Request) -> str:
-    user = _device_user(request.headers.get("authorization", ""))
-    if user:
-        return hashlib.sha256(f"user:{user}".encode()).hexdigest()[:32]
-    ip = (request.headers.get("x-real-ip", "").strip()
-          or request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-          or (request.client.host if request.client else "")
-          or "unknown")
-    return hashlib.sha256(ip.encode()).hexdigest()[:32]
+    """The client's IP."""
+    return _hashed(request.headers.get("x-real-ip", "").strip()
+                   or request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+                   or (request.client.host if request.client else "")
+                   or "unknown")
 
 
-def _device_user(authorization: str) -> str | None:
-    """The user a registered device token belongs to, or None."""
+def device(request: Request) -> str:
+    """The user of the request's device token, else the IP. Only for a route whose auth takes a
+    device token: anyone can register, so on an open route each new token would be a new allowance."""
+    authorization = request.headers.get("authorization", "")
     token = authorization.removeprefix("Bearer ").strip() if authorization.startswith("Bearer ") else ""
-    if not token:
-        return None
     try:
-        digest = devices._hash(token)
-        if not store.enabled():
-            return next((u for u, h in devices._memory.items() if hmac.compare_digest(h, digest)), None)
-        with store._conn().cursor() as cur:
-            cur.execute("SELECT user_id FROM devices WHERE token_hash = %s", (digest,))
-            row = cur.fetchone()
-        return row[0] if row else None
+        user = devices.user_for(token)
     except Exception:
-        return None            # the IP still caps the caller
+        user = None            # the database failed: the IP still caps the caller
+    return _hashed(f"user:{user}") if user else caller(request)
 
 
 def hit(bucket: str, who: str, limit: int, window_s: int = WINDOW_S) -> bool:
@@ -97,38 +90,15 @@ def _hit_memory(bucket: str, who: str, limit: int, window_s: int) -> bool:
     return True
 
 
-def limit(bucket: str, per_hour_setting: str):
+def limit(bucket: str, per_hour_setting: str, who=caller):
     """A route dependency: 429 once this caller passes `config.<per_hour_setting>` calls an hour.
+    List it after the route's auth, so a refused request never counts.
     The setting is read on each call, so tests and env changes take effect without a restart."""
     def check(request: Request) -> None:
-        if not hit(bucket, caller(request), getattr(config, per_hour_setting)):
+        if not hit(bucket, who(request), getattr(config, per_hour_setting)):
             raise HTTPException(status_code=429, detail="too_many_requests",
                                 headers={"Retry-After": str(WINDOW_S)})
     return check
-
-
-# The routes that spend money or minutes and have no cap of their own in api/index.py.
-ROUTES = {
-    "/workouts/recommend": ("workouts", "WORKOUTS_PER_HOUR"),
-    "/shoes/prefetch": ("prefetch", "PREFETCH_PER_HOUR"),
-    "/warm": ("warm", "WARM_PER_HOUR"),
-    "/verify/start": ("verify", "VERIFY_PER_HOUR"),
-    "/verify/check": ("verify", "VERIFY_PER_HOUR"),
-    "/devices": ("devices", "DEVICES_PER_HOUR"),
-    "/audit/recent": ("audit", "AUDIT_PER_HOUR"),
-    "/audit/{rid}": ("audit", "AUDIT_PER_HOUR"),
-}
-
-
-class LimitedRoute(APIRoute):
-    """The app's route class: a route in ROUTES gets its cap after the route's own dependencies,
-    so a request its auth refuses never counts. Here and not in each decorator, so the auth
-    dependencies in api/index.py can change without touching the caps."""
-
-    def __init__(self, path: str, endpoint, **kwargs):
-        if path in ROUTES:
-            kwargs["dependencies"] = [*(kwargs.get("dependencies") or []), Depends(limit(*ROUTES[path]))]
-        super().__init__(path, endpoint, **kwargs)
 
 
 # --- the daily cap on paid provider calls ---

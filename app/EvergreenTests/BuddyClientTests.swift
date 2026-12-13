@@ -5,13 +5,12 @@ import Testing
 /// The app's side of the buddy (range plan item 22): requests, kind words for
 /// refusals, and the Amplitude event.
 struct BuddyClientTests {
-    static let client = BuddyClient(baseURL: URL(string: "https://harness.example")!, secret: "s",
-                                    user: "usr_0123456789abcdef")
+    static let client = BuddyClient(baseURL: URL(string: "https://harness.example")!, user: "usr_0123456789abcdef")
 
     @Test func routesAndBodies() throws {
         let invite = Self.client.request("POST", "buddy", ["displayName": "Alex"])
         #expect(invite.url?.absoluteString == "https://harness.example/users/usr_0123456789abcdef/buddy")
-        #expect(invite.httpMethod == "POST" && invite.value(forHTTPHeaderField: "X-Harness-Secret") == "s")
+        #expect(invite.httpMethod == "POST")
         let body = try #require(invite.httpBody)
         #expect(try JSONDecoder().decode([String: String].self, from: body) == ["displayName": "Alex"])
 

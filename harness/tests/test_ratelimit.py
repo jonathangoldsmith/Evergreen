@@ -1,5 +1,6 @@
 """Per-caller caps on the routes that spend money or minutes, in memory and on the SQLite store."""
 import pytest
+from fastapi import Request
 from fastapi.testclient import TestClient
 
 from api.index import app
@@ -77,14 +78,13 @@ def test_database_failure_falls_back_to_memory(db, monkeypatch):
     assert client.post("/evidence", json=EVIDENCE, headers=ip("1.1.1.1")).status_code == 429
 
 
-# Every route in ratelimit.ROUTES, called the way the app calls it.
+# The routes that spend money or minutes, called the way the app or an admin script calls them.
 CAPPED = [
     ("POST", "/workouts/recommend", {"persona": "jordan", "now": "2026-11-20T09:00:00-08:00"}, "WORKOUTS_PER_HOUR"),
     ("POST", "/shoes/prefetch", None, "PREFETCH_PER_HOUR"),
     ("POST", "/warm", None, "WARM_PER_HOUR"),
     ("POST", "/verify/start", {"persona": "jordan"}, "VERIFY_PER_HOUR"),
     ("POST", "/verify/check", {"persona": "jordan"}, "VERIFY_PER_HOUR"),
-    ("POST", "/devices", {"user": "usr_0123456789abcdef"}, "DEVICES_PER_HOUR"),
     ("GET", "/audit/recent", None, "AUDIT_PER_HOUR"),
     ("GET", "/audit/some-id", None, "AUDIT_PER_HOUR"),
 ]
@@ -100,36 +100,67 @@ def test_costly_route_capped_after_its_auth(monkeypatch, method, path, body, set
     assert r.status_code == 429 and r.headers["retry-after"] == "3600"
 
 
-def test_every_capped_path_is_a_route_and_tested():
-    """A renamed route would lose its cap without the first check."""
-    assert set(ratelimit.ROUTES) <= {r.path for r in app.routes}
-    assert {p.replace("some-id", "{rid}") for _, p, _, _ in CAPPED} == set(ratelimit.ROUTES)
+@pytest.fixture(params=["memory", "database"])
+def either_store(request):
+    if request.param == "database":
+        request.getfixturevalue("db")
 
 
-def test_capped_per_device_user_not_per_ip(monkeypatch):
+def test_registering_with_the_newest_token_does_not_dodge_the_cap(either_store, monkeypatch):
+    """Registration is open, so counted by device it would hand out its own next allowance."""
+    monkeypatch.setattr(config, "DEVICES_PER_HOUR", 4)
+    codes, newest = [], {}
+    for n in range(15):
+        r = client.post("/devices", json={"user": f"usr_{n:016x}"}, headers={**ip("1.1.1.1"), **newest})
+        codes.append(r.status_code)
+        newest = bearer(r.json()["token"]) if r.status_code == 200 else newest
+    assert codes == [200] * 4 + [429] * 11
+
+
+def test_waitlist_counted_by_ip_even_with_a_token(db, monkeypatch):
+    monkeypatch.setattr(config, "WAITLIST_PER_HOUR", 1)
+    token = devices.register("usr_000000000000000a")
+    post = lambda extra: client.post("/waitlist", json={"email": "a@example.com"}, headers={**ip("1.1.1.1"), **extra})
+    assert [post({}).status_code, post(bearer(token)).status_code] == [200, 429]
+
+
+def test_capped_per_device_user_not_per_ip(either_store, monkeypatch):
     monkeypatch.setattr(config, "EVIDENCE_PER_HOUR", 1)
     a, b = devices.register("usr_000000000000000a"), devices.register("usr_000000000000000b")
+    post = lambda addr, extra: client.post("/evidence", json=EVIDENCE, headers={**ip(addr), **extra}).status_code
+    assert [post("1.1.1.1", bearer(a)), post("1.1.1.1", bearer(a))] == [200, 429]
+    assert post("2.2.2.2", bearer(a)) == 429        # the allowance follows the user to a new IP
+    assert post("1.1.1.1", bearer(b)) == 200        # another device on the same IP has its own
+    assert post("1.1.1.1", {}) == 200               # and so does the IP without a token
+
+
+def test_unknown_token_is_refused_and_never_counts(either_store, monkeypatch):
+    """Made-up tokens get neither an allowance of their own nor anyone else's."""
+    monkeypatch.setattr(config, "EVIDENCE_PER_HOUR", 1)
     post = lambda extra: client.post("/evidence", json=EVIDENCE, headers={**ip("1.1.1.1"), **extra}).status_code
-    assert [post(bearer(a)), post(bearer(a))] == [200, 429]
-    assert post(bearer(b)) == 200                   # another device on the same IP has its own allowance
-    assert post({}) == 200                          # and so does the IP without a token
+    assert [post(bearer("made-up-1")), post(bearer("made-up-2"))] == [401, 401]
+    assert [post({}), post({})] == [200, 429]
 
 
-def test_unregistered_token_counts_as_the_ip(monkeypatch):
-    monkeypatch.setattr(config, "EVIDENCE_PER_HOUR", 1)
-    post = lambda token: client.post("/evidence", json=EVIDENCE, headers={**ip("1.1.1.1"), **bearer(token)}).status_code
-    assert [post("made-up-1"), post("made-up-2")] == [200, 429]
+def request_with(headers: dict) -> Request:
+    return Request({"type": "http", "client": ("9.9.9.9", 1),
+                    "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()]})
 
 
-def test_device_user_read_from_database(db, monkeypatch):
-    monkeypatch.setattr(config, "EVIDENCE_PER_HOUR", 1)
+def test_device_falls_back_to_the_ip(db):
+    """For a token that isn't registered, and when the database can't look one up."""
     token = devices.register("usr_000000000000000a")
-    post = lambda h: client.post("/evidence", json=EVIDENCE, headers=h).status_code
-    assert post({**ip("1.1.1.1"), **bearer(token)}) == 200
-    assert post({**ip("2.2.2.2"), **bearer(token)}) == 429     # the allowance follows the user to a new IP
-    assert post(ip("1.1.1.1")) == 200
-    assert post({**ip("1.1.1.1"), **bearer("made-up")}) == 429  # not in the database: counts as the IP
-    assert all("usr_" not in r[1] for r in db.rows("rate_hits"))
+    known, unknown, none = (request_with({**ip("1.1.1.1"), **h}) for h in (bearer(token), bearer("made-up"), {}))
+    assert ratelimit.device(known) != ratelimit.caller(known)
+    assert ratelimit.device(unknown) == ratelimit.device(none) == ratelimit.caller(none)
+    db.fail = True
+    assert ratelimit.device(known) == ratelimit.caller(none)
+
+
+def test_the_count_keeps_no_user_id(db):
+    token = devices.register("usr_000000000000000a")
+    client.post("/evidence", json=EVIDENCE, headers=bearer(token))
+    assert db.rows("rate_hits") and all("usr_" not in r[1] for r in db.rows("rate_hits"))
 
 
 def test_old_calls_age_out():

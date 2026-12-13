@@ -24,15 +24,16 @@ SIE_BASE_URL = _get("SIE_BASE_URL") or "https://api.superlinked.com"
 SENSO_API_KEY = _get("SENSO_API_KEY")
 SENSO_BASE_URL = _get("SENSO_BASE_URL")  # set from Senso's docs once we have access
 HARNESS_SECRET = _get("HARNESS_SECRET")
-# Calls per caller (a registered device's user, else the IP) per hour on the routes that spend
-# money on Senso, SIE, Nimble and Persona, or minutes of the function's time (ratelimit.py).
+# New installs registered (POST /devices, no secret) per caller IP per hour.
+DEVICES_PER_HOUR = int(_get("DEVICES_PER_HOUR") or 10)
+# Calls per caller (a device's user, else the IP) per hour on the routes that spend money on
+# Senso, SIE, Nimble and Persona, or minutes of the function's time (ratelimit.py).
 EVIDENCE_PER_HOUR = int(_get("EVIDENCE_PER_HOUR") or 60)
 SHOES_PER_HOUR = int(_get("SHOES_PER_HOUR") or 60)
 WORKOUTS_PER_HOUR = int(_get("WORKOUTS_PER_HOUR") or 20)    # about 7 SIE calls each
 PREFETCH_PER_HOUR = int(_get("PREFETCH_PER_HOUR") or 2)     # Nimble + about 12 SIE calls, about 30 s
 WARM_PER_HOUR = int(_get("WARM_PER_HOUR") or 4)             # SIE model loads, up to minutes
 VERIFY_PER_HOUR = int(_get("VERIFY_PER_HOUR") or 10)        # /verify/start and /verify/check together
-DEVICES_PER_HOUR = int(_get("DEVICES_PER_HOUR") or 10)      # an install registers once
 AUDIT_PER_HOUR = int(_get("AUDIT_PER_HOUR") or 60)
 # Paid provider calls per UTC day, for all callers together (ratelimit.paid_call). 0 stops that provider.
 SIE_CALLS_PER_DAY = int(_get("SIE_CALLS_PER_DAY") or 2000)

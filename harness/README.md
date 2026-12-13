@@ -15,7 +15,23 @@ uv run pytest -q                                # 33 tests; the live SIE test sk
 PYTHONPATH=. uv run uvicorn api.index:app --reload --port 8000
 ```
 
+## Who may call what
+
+Each route takes one of three kinds of caller (range plan tasks E9 and T12):
+
+| Caller | How it signs | Where it works |
+|---|---|---|
+| The app | `Authorization: Bearer <device token>` | Every route the app calls, for its own user only. A user's data, their audit records and their age check answer to their own device's token. |
+| Scripts and admin | `X-Harness-Secret: <HARNESS_SECRET>` | `/warm`, `/shoes/prefetch`, `/audit/recent`, any `/audit/{id}`, any persona's `/verify/...`, and the planners for demo personas. Not `/users/...`, and not a plan for a real person. |
+| Anyone | nothing | `/health`, `/privacy`, `/waitlist`, `/devices`, `/coach` |
+
+The app carries no shared secret, because anyone who has the app can read what's inside it. A fresh install calls `POST /devices` with its anonymous id, gets its own token once, and keeps it in the Keychain (`app/Evergreen/Agent/DeviceAuth.swift`). Registering is open, so it's capped per caller IP (`DEVICES_PER_HOUR`, default 10). The harness keeps only the token's hash. A token that's sent but unknown gets a 401, and the phone registers again.
+
+App builds from before this carried `HARNESS_SECRET` and still work while it's unchanged. Rotating it (do, once the new build is out) ends only what those builds did with the secret alone: the shoe pick and the demo week fall back or fail, and everything that already used a device token goes on.
+
 ## Routes
+
+"Device or secret" means the app's device token or the shared secret.
 
 | Route | What it does |
 |---|---|
@@ -23,21 +39,21 @@ PYTHONPATH=. uv run uvicorn api.index:app --reload --port 8000
 | `GET /privacy` | Redirects (308) to the privacy policy on the website, `https://evergreenwellness.app/privacy` (`website/privacy.html`; `PRIVACY_URL` overrides). Open. |
 | `POST /waitlist` | `{email, source, website}` → `{ok}`: the website's early-access form. Open, capped per caller IP (`WAITLIST_PER_HOUR`, default 10), callable from the pages in `WEBSITE_ORIGINS` (CORS). Keeps the email once, lowercased, in the `waitlist` table; a repeat or a filled-in `website` (a hidden field only bots fill) gets the same answer. 422 for a non-address, 503 without a database. |
 | `POST /warm` | Loads the two SIE models before the demo, since cold starts can take minutes. 503 when paid calls are stopped (see [Spending limits](#spending-limits)). |
-| `POST /evidence` | `{purchaseKind, query}` → `{evidence, live}`, the shape `EvidenceClient.swift` expects. Cached passages until Senso is wired. Needs the secret when one is set, and is capped per caller (`EVIDENCE_PER_HOUR`, default 60). |
-| `POST /workouts/recommend` | The next 7 days from health data, shoe condition and memory: `{persona, now, shoes?, newPairArrives?, raceDate?, busy[]}` → `{summary, signals, actions[], memoryUsed, source, auditId}`. Needs the secret. With a `user`, it also needs that user's device token (range plan task T12). |
-| `POST /shoes/prefetch?persona=jordan` | Researches shoes on the web now (Nimble + SIE, about 30 s) and stores them in the database when configured. Needs the secret. 503, saving nothing, when paid calls are stopped. |
-| `GET /audit/recent?persona=jordan&limit=20` | The latest recommendations from the database. Needs the secret; 503 when it's off. |
-| `GET /audit/{auditId}` | One full audit record. Needs the secret. |
-| `POST /devices` | `{user}` → `{token}`: registers an install once (eng review D7). Needs the shared secret; every `/users/{user}/...` route below needs `Authorization: Bearer <token>` for that user instead. |
+| `POST /evidence` | `{purchaseKind, query}` → `{evidence, live}`, the shape `EvidenceClient.swift` expects. Cached passages until Senso is wired. Device or secret, and capped per caller (`EVIDENCE_PER_HOUR`, default 60). |
+| `POST /workouts/recommend` | The next 7 days from health data, shoe condition and memory: `{persona, now, shoes?, newPairArrives?, raceDate?, busy[]}` → `{summary, signals, actions[], memoryUsed, source, auditId}`. Device or secret. With a `user` (or an id as `persona`), only that user's device token (range plan task T12). |
+| `POST /shoes/prefetch?persona=jordan` | Researches shoes on the web now (Nimble + SIE, about 30 s) and stores them in the database when configured. Secret only. 503, saving nothing, when paid calls are stopped. |
+| `GET /audit/recent?persona=jordan&limit=20` | The latest recommendations from the database, everyone's. Secret only; 503 when the database is off. |
+| `GET /audit/{auditId}` | One full audit record, for the device of the person it's about, or with the secret. To another device it's a 404; a demo persona's records are secret only. |
+| `POST /devices` | `{user}` → `{token}`: registers an install once (eng review D7). Open, capped per caller IP (`DEVICES_PER_HOUR`, default 10); 409 for a user who already has a device. Every `/users/{user}/...` route below needs that user's token. |
 | `POST`, `GET /users/{user}/coach-shares`; `PATCH`, `DELETE /users/{user}/coach-shares/{id}` | Coach links (range plan item 20): make one with `{displayName, includeFeelings}` (the token is in that answer only), list, change the tick or renew, revoke. |
 | `GET /coach`, `POST /coach/view` | The coach's read-only page: the last 4 weeks of swaps and weekly counts. The link is `/coach#<token>`; the page's one script posts the token to `/coach/view` in the body, so it never sits in a URL the server logs (range plan task T3). Public, `noindex`, `no-store`; revoked, expired and unknown links read the same. |
 | `GET /coach/{token}` | Links made before T3, and coaches without JavaScript: the same page, but the token is in the logged path. |
-| `POST /users/{user}/events` | The phone's guardrail and push events (range plan item 9): strict typed events, each stored once; `range_week` updates in place. Returns the ids stored and any buddy notes sent. 503 without the database. Needs the secret. |
+| `POST /users/{user}/events` | The phone's guardrail and push events (range plan item 9): strict typed events, each stored once; `range_week` updates in place. Returns the ids stored and any buddy notes sent. 503 without the database. |
 | `POST /users/{user}/buddy` | `{displayName}` → `{code, expiresAt}`: an 8-character invite, good once for 48 hours (range plan item 22). |
 | `POST /users/{user}/buddy/redeem` | `{code}` pairs the friend; refusals say why (`own_code`, `used`, `expired`, `already_paired`, `unknown_code`, `too_many_tries`). |
 | `GET`, `PATCH`, `DELETE /users/{user}/buddy` | The pair's status and the friend's last notes (never another person's id); rename the inviter's display name; unpair. |
 | `PUT /users/{user}/push-token` | `{token, environment}` (production or sandbox), for buddy notes only. |
-| `POST /shoes/recommend` | `{persona, now, shoes:{boughtOn,startMiles}, raceDate, mandate}` → `{condition, profile, purchase?, live, source}`. `purchase` uses the Swift `Purchase` shape. |
+| `POST /shoes/recommend` | `{persona, now, shoes:{boughtOn,startMiles}, raceDate, mandate}` → `{condition, profile, purchase?, live, source}`. `purchase` uses the Swift `Purchase` shape. Device or secret; with a `user`, only that user's device token. |
 
 ```sh
 curl -s localhost:8000/shoes/recommend -H 'content-type: application/json' -d '{
@@ -87,10 +103,10 @@ Both recommenders also plan for a real person, not just the demo personas. The p
 - **Kept per user:** with a `user`, the latest history is stored in the database (`user_history`; memory when it's off), so later calls can plan without resending it. Recommendations and the age check are keyed by `user` too. Audit records leave the history out.
 - **Shoes for a real person:** wear comes from their own run distances; candidates fall back to the default pool of reviewed road shoes (`DEFAULT_RESEARCH`), and there are no fit notes until they give some.
 
-| Route | Secret | What it does |
-|---|---|---|
-| `GET /users/{user}` | ✓ | What's kept for the id: whether a history is stored, when, how many workouts and days, recommendation count, age check |
-| `DELETE /users/{user}` | ✓ | Erases the history, recommendation records and age check for the id. The app's "Your data" screen calls it. |
+| Route | What it does |
+|---|---|
+| `GET /users/{user}` | What's kept for the id: whether a history is stored, when, how many workouts and days, recommendation count, age check |
+| `DELETE /users/{user}` | Erases the history, recommendation records and age check for the id. The app's "Your data" screen calls it. |
 
 ## Age check (Persona Relay)
 
@@ -98,9 +114,11 @@ Purchases unlock once the person passes a Persona age check (18+). Only a yes/no
 
 | Route | What it does |
 |---|---|
-| `POST /verify/start` `{persona}` | Creates a Relay for `age_over18_verified`; returns `sessionToken` for the app to open Persona's flow. The relay secret stays on the server. |
-| `POST /verify/check` `{persona}` | After the flow: gets a challenge, blinds a token, has Persona sign it (Privacy Pass, API key), unblinds and checks it locally, redeems it on the relay, and stores the claim (`passed`/`failed`, method). Redeems once. |
-| `GET /verify/status?persona=` | `{required, verified, state, claimType, method, verifiedAt, sandbox}` |
+| `POST /verify/start` `{persona?}` | Creates a Relay for `age_over18_verified`; returns `sessionToken` for the app to open Persona's flow. The relay secret stays on the server. |
+| `POST /verify/check` `{persona?}` | After the flow: gets a challenge, blinds a token, has Persona sign it (Privacy Pass, API key), unblinds and checks it locally, redeems it on the relay, and stores the claim (`passed`/`failed`, method). Redeems once. |
+| `GET /verify/status` | `{required, verified, state, claimType, method, verifiedAt, sandbox}` |
+
+With a device token these are about that device's own person: leave `persona` out (another one is a 403). With the secret, `persona` says whose check, a demo persona or an id.
 
 `/shoes/recommend` returns `identity` and keeps every purchase `awaitingApproval` (with "Verify you're over 18 with Persona…" in `noticed`) until the person is verified; the audit record includes it. Verification state is stored in the database (`verifications` table; memory fallback). Blind RSA follows RFC 9474 (SHA-384 PSS, salt 48); Persona's token input hashes the nonce, MAC and key id as text, checked against Persona's published test vector in `tests/test_persona.py`. In sandbox, claims pass even if the flow wasn't completed.
 
@@ -108,7 +126,7 @@ Purchases unlock once the person passes a Persona age check (18+). Only a yes/no
 
 Three limits, all in `harness/ratelimit.py`. A setting is an environment variable; on Vercel, a changed variable only reaches the next deployment, so redeploy after setting one.
 
-**Per caller, per hour.** A caller is the user of a registered device token (`Authorization: Bearer`), else the IP; either is hashed first. A token that isn't registered counts as the IP. Past the limit the route answers 429 with `Retry-After`. If the database fails, each instance counts in its own memory.
+**Per caller, per hour.** On the routes a device signs in to, a caller is the device's user, else the IP (a call with the secret). On open and secret-only routes it's always the IP: anyone can register, so a new token there would be a new allowance. Either is hashed first. A call its auth refuses doesn't count. Past the limit the route answers 429 with `Retry-After`. If the database fails, each instance counts in its own memory.
 
 | Setting | Default | Routes |
 |---|---|---|
@@ -118,11 +136,11 @@ Three limits, all in `harness/ratelimit.py`. A setting is an environment variabl
 | `PREFETCH_PER_HOUR` | 2 | `/shoes/prefetch` (Nimble plus about 12 SIE calls, about 30 s) |
 | `WARM_PER_HOUR` | 4 | `/warm` (2 SIE calls, up to minutes) |
 | `VERIFY_PER_HOUR` | 10 | `/verify/start` and `/verify/check` together |
-| `DEVICES_PER_HOUR` | 10 | `/devices` |
+| `DEVICES_PER_HOUR` | 10 | `/devices`, by IP |
 | `AUDIT_PER_HOUR` | 60 | `/audit/recent` and `/audit/{auditId}` together |
-| `WAITLIST_PER_HOUR` | 10 | `/waitlist` |
+| `WAITLIST_PER_HOUR` | 10 | `/waitlist`, by IP |
 
-A new route that costs money goes in `ratelimit.ROUTES`.
+A new route that costs money gets `Depends(ratelimit.limit(...))` after its auth, with `ratelimit.device` only if that auth takes a device token.
 
 **Per provider, per UTC day, for everyone together.** Each provider client counts a call in the `paid_calls` table before making it. 0 stops that provider.
 
@@ -144,7 +162,7 @@ ON CONFLICT (provider, day) DO UPDATE SET calls = excluded.calls;
 
 **When a provider is stopped**, `/workouts/recommend` and `/shoes/recommend` answer from their rules (`source: "rules"`) and `/evidence` from its cached passages (`live: false`), as they do on a timeout. `/warm`, `/shoes/prefetch` and `/verify/*` have nothing to fall back on: 503 with `detail` set to `paid_calls_off`, `daily_cap_reached` or `spend_counter_unavailable`.
 
-**The daily cap fails closed.** If the database can't count, or a Vercel deployment has none, no paid call goes out: people get the fallbacks until it's back, which is better than a bill nobody is counting. Off Vercel with no `DATABASE_URL`, the count is in memory, so the scripts still work.
+**The daily cap fails closed.** If the database can't count, or a Vercel deployment has none, no paid call goes out until it's back, which is better than a bill nobody is counting. Signing in reads the database too, so in an outage the app's calls fail there first and the app uses its own built-in answers. Off Vercel with no `DATABASE_URL`, the count is in memory, so the scripts still work.
 
 See today's counts with `SELECT * FROM paid_calls ORDER BY day DESC`.
 
@@ -179,7 +197,7 @@ Live at **https://api.evergreenwellness.app** (Vercel project `evergreen-harness
 - Entry point: `main.py` exposes the FastAPI `app`; `vercel.json` sets `"framework": "fastapi"` so a new project serves it (without it the project defaults to "Other" and every path is 404). A rewrite to `api/index.py` dropped the request path.
 - Dependencies come from `requirements.txt`. `.vercelignore` keeps `.env`, tests and scripts out of the upload.
 - Environment variables (production): `SUPERLINKED_API_KEY`, `SENSO_API_KEY`, `NIMBLE_API_KEY`, `HARNESS_SECRET`. For guardrail events, the buddy, coach links and devices: `DATABASE_URL` from the Neon integration (they refuse with 503 without it). For buddy notes: `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (the .p8 file's contents) and `APNS_TOPIC` (`com.evergreentraining.app`); without them notes stay pending and drop after 24 hours.
-- `HARNESS_SECRET` is on: `/shoes/recommend`, `/evidence` and `/warm` need `X-Harness-Secret: <value from harness/.env>`; `/health`, `/privacy` and `/waitlist` stay open.
+- `HARNESS_SECRET` is on, for scripts and admin only ("Who may call what" above). Never put it in the app. To rotate it, change it in Vercel and in `harness/.env`, then redeploy.
 - The routes that cost money are capped per caller and per day, with a kill switch: see [Spending limits](#spending-limits). The hourly count is shared through the `rate_hits` table, which keeps only hashed callers (a device's user, or an IP) for an hour.
 - `/waitlist` allows 10 sign-ups per caller IP per hour (`WAITLIST_PER_HOUR`) through the same table. To read the list: `SELECT email, created_at, source FROM waitlist ORDER BY created_at` in Neon's SQL editor; to remove someone who asks, `DELETE FROM waitlist WHERE email = '...'`.
 - Redeploy: `cd harness && scripts/deploy.sh`. It deploys to production, then runs the deploy check, `scripts/smoke.py` (range plan task T1): `/health` must show the store on (production answers 503 without it), and a throwaway id's coach share must round-trip through the database before it's erased. A failing check exits 1. Before the demo: `POST /warm` with the header.
