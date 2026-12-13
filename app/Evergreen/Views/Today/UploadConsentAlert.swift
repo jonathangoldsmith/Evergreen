@@ -3,6 +3,7 @@ import SwiftUI
 extension View {
     /// Coach links and buddy pairing need uploads (BN2). With them off, the
     /// button asks first; only "Allow and share" turns them on and goes ahead.
+    /// That's every upload (`ConsentStep`'s list), so the message says so.
     func uploadConsentAlert(for action: Binding<(() -> Void)?>, model: AppModel) -> some View {
         alert("Sharing needs uploads", isPresented: Binding(
             get: { action.wrappedValue != nil },
@@ -15,7 +16,7 @@ extension View {
             }
             Button("Cancel", role: .cancel) { action.wrappedValue = nil }
         } message: {
-            Text("You chose to keep everything on your phone. To share, I send your changed runs and weeks in range to Evergreen's server under an anonymous ID. You can turn this off in Your data.")
+            Text("This turns on all uploads, not only what you share. I send your workouts, sleep, heart rate, busy times and answers to Evergreen's server, and analytics to Amplitude. See the list or turn it off in Your data.")
         }
     }
 }
