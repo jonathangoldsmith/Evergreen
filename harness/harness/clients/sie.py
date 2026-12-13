@@ -1,4 +1,5 @@
-"""Thin wrapper over the SIE SDK: one client, plain-JSON replies, any failure -> SIEUnavailable."""
+"""Thin wrapper over the SIE SDK: one client, plain-JSON replies, any failure -> SIEUnavailable.
+A call the daily cap or the kill switch refuses -> ratelimit.PaidCallBlocked, before any network."""
 from __future__ import annotations
 
 import json
@@ -8,7 +9,7 @@ from typing import Any
 from sie_sdk import SIEClient
 from sie_sdk.types import Item
 
-from harness import config
+from harness import config, ratelimit
 
 
 class SIEUnavailable(RuntimeError):
@@ -39,6 +40,7 @@ def client(timeout_s: float = 30) -> SIEClient:
 
 def rerank(query: str, docs: dict[str, str], instruction: str, provision_timeout_s: float = 5) -> dict[str, float]:
     """Score each doc id against the query. Returns {id: score}."""
+    ratelimit.paid_call("sie")
     try:
         reply = _jsonable(
             client().score(
@@ -59,6 +61,7 @@ def rerank(query: str, docs: dict[str, str], instruction: str, provision_timeout
 
 def chat_json(prompt: str, schema: dict, name: str, max_tokens: int = 900, provision_timeout_s: float = 5) -> dict:
     """One chat_completions call constrained to a JSON schema. Returns the parsed object."""
+    ratelimit.paid_call("sie")
     try:
         reply = _jsonable(
             client().chat_completions(

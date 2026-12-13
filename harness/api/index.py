@@ -17,6 +17,8 @@ from harness.models import USER_ID, EvidenceRequest, EvidenceResponse, ShoesRequ
 from harness.recommend import shoes, workouts
 
 app = FastAPI(title="Evergreen harness", version="0.1.0")
+# 503 when a paid provider call is refused (kill switch, daily cap, no counter) and the route has no fallback.
+app.add_exception_handler(ratelimit.PaidCallBlocked, ratelimit.paid_call_blocked)
 # Only the website's early-access form is called from a browser. No cookies or credentials:
 # every other route needs the shared secret or a device token, which a web page never has.
 app.add_middleware(CORSMiddleware, allow_origins=config.WEBSITE_ORIGINS, allow_methods=["POST"],
@@ -127,7 +129,7 @@ def waitlist_join(req: WaitlistRequest) -> dict:
     return {"ok": True}
 
 
-@app.post("/warm", dependencies=[Depends(require_secret)])
+@app.post("/warm", dependencies=[Depends(require_secret), Depends(ratelimit.limit("warm", "WARM_PER_HOUR"))])
 def warm() -> dict:
     return {**sie.warm(provision_timeout_s=240), **store.warm()}
 
@@ -231,7 +233,8 @@ def push_token(user: str, req: PushToken) -> dict:
     return {"saved": True}
 
 
-@app.post("/workouts/recommend", dependencies=[Depends(require_caller)])
+@app.post("/workouts/recommend",
+          dependencies=[Depends(require_caller), Depends(ratelimit.limit("workouts", "WORKOUTS_PER_HOUR", ratelimit.device))])
 def workouts_recommend(req: workouts.WorkoutsRequest, authorization: str = Header(default="")) -> dict:
     """The next 7 days: health data (load, sleep, resting HR) + shoe condition + memory → calendar-ready actions."""
     require_device_for(req.user, req.persona, authorization)
@@ -241,7 +244,8 @@ def workouts_recommend(req: workouts.WorkoutsRequest, authorization: str = Heade
         raise HTTPException(status_code=404, detail=f"unknown persona {req.persona}")
 
 
-@app.post("/shoes/prefetch", dependencies=[Depends(require_secret)])
+@app.post("/shoes/prefetch",
+          dependencies=[Depends(require_secret), Depends(ratelimit.limit("prefetch", "PREFETCH_PER_HOUR"))])
 def shoes_prefetch(persona: str = "jordan") -> dict:
     """Research shoes on the web now (Nimble + SIE, ~30 s) and store them in the database.
     Vercel can't write files, so without DATABASE_URL this only reports what it found;
@@ -252,7 +256,7 @@ def shoes_prefetch(persona: str = "jordan") -> dict:
             "fetchedAt": snap["fetchedAt"], "database": store.save_candidates(snap)}
 
 
-@app.get("/audit/recent", dependencies=[Depends(require_secret)])
+@app.get("/audit/recent", dependencies=[Depends(require_secret), Depends(ratelimit.limit("audit", "AUDIT_PER_HOUR"))])
 def audit_recent(persona: str | None = None, limit: int = 20) -> dict:
     """The latest recommendations from the database: what the agent decided, from what, and why.
     Admin only: it lists every person's records."""
@@ -264,7 +268,8 @@ def audit_recent(persona: str | None = None, limit: int = 20) -> dict:
         raise HTTPException(status_code=502, detail=f"database: {type(exc).__name__}")
 
 
-@app.get("/audit/{rid}")
+@app.get("/audit/{rid}",
+         dependencies=[Depends(require_caller), Depends(ratelimit.limit("audit", "AUDIT_PER_HOUR", ratelimit.device))])
 def audit_get(rid: str, caller: str = Depends(require_caller)) -> dict:
     """One full audit record by the auditId a recommendation returned: to the device of the
     person it is about, or to admin. Another person's record reads as not found."""
@@ -295,7 +300,8 @@ def _age_check_for(caller: str, persona: str | None) -> str:
     return persona
 
 
-@app.post("/verify/start")
+@app.post("/verify/start",
+          dependencies=[Depends(require_caller), Depends(ratelimit.limit("verify", "VERIFY_PER_HOUR", ratelimit.device))])
 def verify_start(req: VerifyRequest, caller: str = Depends(require_caller)) -> dict:
     """Start a Persona age check (18+). Returns the session token the app opens Persona's flow with."""
     from harness.identity import gate, persona
@@ -308,7 +314,8 @@ def verify_start(req: VerifyRequest, caller: str = Depends(require_caller)) -> d
         raise HTTPException(status_code=502, detail=str(exc)[:200])
 
 
-@app.post("/verify/check")
+@app.post("/verify/check",
+          dependencies=[Depends(require_caller), Depends(ratelimit.limit("verify", "VERIFY_PER_HOUR", ratelimit.device))])
 def verify_check(req: VerifyRequest, caller: str = Depends(require_caller)) -> dict:
     """After the person finishes Persona's flow: redeem a Privacy Pass on the relay and record the yes/no claim."""
     from harness.identity import gate, persona
@@ -326,14 +333,14 @@ def verify_status(persona: str | None = None, caller: str = Depends(require_call
 
 
 @app.post("/evidence", response_model=EvidenceResponse,
-          dependencies=[Depends(require_caller), Depends(ratelimit.limit("evidence", "EVIDENCE_PER_HOUR"))])
+          dependencies=[Depends(require_caller), Depends(ratelimit.limit("evidence", "EVIDENCE_PER_HOUR", ratelimit.device))])
 def evidence(req: EvidenceRequest) -> EvidenceResponse:
     items, live = senso.search(req.purchaseKind, req.query)
     return EvidenceResponse(evidence=items, live=live)
 
 
 @app.post("/shoes/recommend", response_model=ShoesResponse, response_model_exclude_none=True,
-          dependencies=[Depends(require_caller), Depends(ratelimit.limit("shoes", "SHOES_PER_HOUR"))])
+          dependencies=[Depends(require_caller), Depends(ratelimit.limit("shoes", "SHOES_PER_HOUR", ratelimit.device))])
 def shoes_recommend(req: ShoesRequest, authorization: str = Header(default="")) -> ShoesResponse:
     require_device_for(req.user, req.persona, authorization)
     try:
