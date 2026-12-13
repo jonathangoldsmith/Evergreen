@@ -50,7 +50,11 @@ def _any_device(monkeypatch, request):
 
 
 @pytest.fixture(autouse=True)
-def _fresh_rate_limits():
-    """Each test starts with no calls counted against the paid routes."""
-    from harness import ratelimit
+def _fresh_rate_limits(monkeypatch):
+    """Each test starts with no calls counted against the paid routes or the daily caps,
+    the kill switch off, and not on Vercel (a local .env may set either)."""
+    from harness import config, ratelimit
     ratelimit._memory.clear()
+    ratelimit._paid_memory.clear()
+    monkeypatch.setattr(config, "PAID_CALLS_OFF", False)
+    monkeypatch.delenv("VERCEL_ENV", raising=False)

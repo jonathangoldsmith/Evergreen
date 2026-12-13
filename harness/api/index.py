@@ -17,6 +17,10 @@ from harness.models import USER_ID, EvidenceRequest, EvidenceResponse, ShoesRequ
 from harness.recommend import shoes, workouts
 
 app = FastAPI(title="Evergreen harness", version="0.1.0")
+# Spend limits (ratelimit.py): a cap per caller on each route in ratelimit.ROUTES, after its auth,
+# and a 503 when a paid provider call is refused (kill switch, daily cap, no counter).
+app.router.route_class = ratelimit.LimitedRoute
+app.add_exception_handler(ratelimit.PaidCallBlocked, ratelimit.paid_call_blocked)
 # Only the website's early-access form is called from a browser. No cookies or credentials:
 # every other route needs the shared secret or a device token, which a web page never has.
 app.add_middleware(CORSMiddleware, allow_origins=config.WEBSITE_ORIGINS, allow_methods=["POST"],

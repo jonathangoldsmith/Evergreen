@@ -23,6 +23,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 
 from harness import config  # noqa: F401  (loads harness/.env)
+from harness import ratelimit
 
 BASE = "https://api.withpersona.com"
 VERSION = "2026-09-29"
@@ -110,6 +111,7 @@ def _headers(extra: dict | None = None) -> dict:
 
 def create_relay(claim: str = CLAIM) -> dict:
     """Returns relay-token, relay-secret (keep server-side), relay-session-access-token (give to the app)."""
+    ratelimit.paid_call("persona")
     r = httpx.post(f"{BASE}/api/privacy/v1/relays", timeout=TIMEOUT,
                    headers=_headers({"Authorization": f"Bearer {key()}"}),
                    json={"claim-type": claim, "encryption-key-jwk": None, "sandbox": sandbox()})
@@ -142,7 +144,9 @@ def _privacy_pass(claim: str) -> tuple[str, dict]:
 
 
 def check(relay_token: str, relay_secret: str, claim: str = CLAIM) -> dict:
-    """Redeem a Privacy Pass on the relay. Returns {claim_result, claim_type, methodology?, token_consumed}."""
+    """Redeem a Privacy Pass on the relay. Returns {claim_result, claim_type, methodology?, token_consumed}.
+    Counts as one paid call, like create_relay."""
+    ratelimit.paid_call("persona")
     token, _ = _privacy_pass(claim)
     r = httpx.post(f"{BASE}/api/privacy/v1/relays/{relay_token}/generate-claim", timeout=TIMEOUT,
                    headers=_headers({"Authorization": f"PrivateToken token={token}", "Persona-Relay-Secret": relay_secret,

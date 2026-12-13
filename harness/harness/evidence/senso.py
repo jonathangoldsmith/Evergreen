@@ -1,12 +1,13 @@
 """Citations for a purchase: Senso context search (passages, no generated answer), else cached.
 
 Senso: POST {base}/org/search/context, header X-API-Key, body {"query": ...};
-results[] carry title and chunk_text. Any failure, timeout or empty result -> cached passages, live=False."""
+results[] carry title and chunk_text. Any failure, timeout or empty result -> cached passages, live=False.
+A call the daily cap or the kill switch refuses (ratelimit.paid_call) is such a failure."""
 from __future__ import annotations
 
 import httpx
 
-from harness import config, data
+from harness import config, data, ratelimit
 from harness.models import Evidence
 
 DEFAULT_BASE = "https://apiv2.senso.ai/api/v1"
@@ -55,6 +56,7 @@ def _tidy(text: str) -> str:
 
 
 def _senso(query: str, timeout_s: float) -> list[Evidence]:
+    ratelimit.paid_call("senso")
     base = (config.SENSO_BASE_URL or DEFAULT_BASE).rstrip("/")
     r = httpx.post(f"{base}/org/search/context", json={"query": query},
                    headers={"X-API-Key": config.SENSO_API_KEY}, timeout=timeout_s)
