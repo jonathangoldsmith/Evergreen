@@ -25,13 +25,14 @@ struct BrakeSettingsSection: View {
         }
         .listRowBackground(Theme.card)
         Section {
-            Toggle("Send my answers to Evergreen, without my name", isOn: uploads)
-            Toggle("Let researchers use them to study running injuries", isOn: research)
+            Toggle("Send my data to Evergreen, without my name", isOn: uploads)
+            Toggle("Let researchers use my answers to study running injuries", isOn: research)
                 .disabled(profile.uploadsAllowed != true)
         } header: {
             Text("What leaves your phone")
         } footer: {
-            Text("Never sent: your Apple Health data itself, where an injury or pain is, or calendar event titles.")
+            // The consent screen's lists (`ConsentStep`), in short.
+            Text("To plan your week and check my suggestions, I send your workouts, sleep, heart rate and busy times, what I suggested and you chose, and your answers. Amplitude, for analytics, gets how you use the app, each workout's type and length, your device and rough location. Never sent: heart rate variability, where an injury or pain is, or calendar event titles.")
         }
         .listRowBackground(Theme.card)
     }
