@@ -8,35 +8,22 @@ import Foundation
 /// own pick runs instead.
 struct RecommendClient: Sendable {
     let baseURL: URL
-    let secret: String
+    /// Whose device token signs the request: this install's anonymous id.
+    var user = DeviceIdentity.userId
+    /// The network and the device token; tests pass fakes.
+    var transport: HarnessRequest.Transport = HarnessRequest.urlSession
+    var auth: DeviceAuth = .shared
 
     static let timeout: TimeInterval = 6
     static let defaultURL = URL(string: "https://api.evergreenwellness.app")!
 
-    /// Configured once there's a shared secret: from the app's page in iOS
-    /// Settings, else built in from the git-ignored `app/Secrets.xcconfig`
-    /// (`HARNESS_SECRET`). The URL defaults to the deployed harness.
-    static func configured(defaults: UserDefaults = .standard, bundle: Bundle = .main) -> RecommendClient? {
-        guard let secret = sharedSecret(defaults: defaults, bundle: bundle) else { return nil }
-        let raw = trimmed(defaults.string(forKey: "recommend_url"))
-        let url = raw.isEmpty ? defaultURL : URL(string: raw)
+    /// The harness at the Shoes URL in iOS Settings, else the deployed one. A test run has no
+    /// default, so tests never register devices or send events to production.
+    static func configured(defaults: UserDefaults = .standard, isTestRun: Bool = AppModel.isTestRun) -> RecommendClient? {
+        let raw = defaults.string(forKey: "recommend_url")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let url = raw.isEmpty ? (isTestRun ? nil : defaultURL) : URL(string: raw)
         guard let url, url.scheme?.hasPrefix("http") == true else { return nil }
-        return RecommendClient(baseURL: url, secret: secret)
-    }
-
-    /// The harness's shared secret: from the app's page in iOS Settings, else
-    /// built in from `app/Secrets.xcconfig`. Nil when neither is set.
-    static func sharedSecret(defaults: UserDefaults = .standard, bundle: Bundle = .main) -> String? {
-        var secret = trimmed(defaults.string(forKey: "harness_secret"))
-        if secret.isEmpty {
-            let built = trimmed(bundle.object(forInfoDictionaryKey: "HARNESS_SECRET") as? String)
-            if !built.hasPrefix("$(") { secret = built }
-        }
-        return secret.isEmpty ? nil : secret
-    }
-
-    private static func trimmed(_ value: String?) -> String {
-        value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return RecommendClient(baseURL: url)
     }
 
     private struct Request: Encodable {
@@ -66,15 +53,15 @@ struct RecommendClient: Sendable {
         var request = URLRequest(url: baseURL.appending(path: "shoes/recommend"), timeoutInterval: Self.timeout)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(secret, forHTTPHeaderField: "X-Harness-Secret")
         do {
             request.httpBody = try JSONEncoder.contract.encode(Request(
                 persona: persona, now: Self.instant(now, cal),
                 shoes: .init(boughtOn: Self.day(boughtOn, cal), startMiles: startMiles),
                 raceDate: Self.day(raceDate, cal), mandate: mandate
             ))
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
+            let (data, status) = try await HarnessRequest.send(request, baseURL: baseURL, user: user,
+                                                               transport: transport, auth: auth)
+            guard (200..<300).contains(status) else { return nil }
             return try JSONDecoder.contract.decode(Response.self, from: data).purchase
         } catch {
             return nil

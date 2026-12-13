@@ -20,7 +20,5 @@
 			</array>
 		</dict>
 	</array>
-	<key>HARNESS_SECRET</key>
-	<string>$(HARNESS_SECRET)</string>
 </dict>
 </plist>
