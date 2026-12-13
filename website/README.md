@@ -9,8 +9,10 @@ The site at **https://evergreenwellness.app**: plain HTML and CSS, no build step
 | `terms.html` | The terms of use |
 | `styles.css`, `images/` | Shared styles and the pine buddy |
 | `clips/` | The four demo clips on the homepage, each with a poster image |
-| `tests/` | Browser tests for the carousel (not deployed) |
-| `vercel.json` | Clean URLs (`/privacy` serves `privacy.html`) and `www` → `evergreenwellness.app` |
+| `robots.txt`, `sitemap.xml` | For search engines. The sitemap lists each page at its canonical URL. Change a page's `lastmod` when its words change |
+| `images/og-image.png`, `og/` | The link-preview image (1200 × 630), and the page and script that make it (not deployed) |
+| `tests/` | Browser tests for the carousel, and checks of the sitemap and the link-preview tags (not deployed) |
+| `vercel.json` | Clean URLs (`/privacy` serves `privacy.html`), `www` → `evergreenwellness.app`, and the content types of `robots.txt` and `sitemap.xml` |
 
 ## The early-access form
 
@@ -48,9 +50,19 @@ To record one again:
 
 From Sunday 6 PM to Tuesday night Today shows the weekly pain check-in. The current clips were recorded on a Monday with it answered, so each has a "Thanks. See you next week." line; record Wednesday to Saturday to avoid it.
 
+## Link previews and search
+
+Each page's head has a canonical URL, Open Graph tags and a Twitter card. All of them use `images/og-image.png`. To make the image again after a change to the hero or the buddy, edit `og/template.html`, then run this from the repo root:
+
+```sh
+uv run --project website/tests website/og/render.py
+```
+
+The script uses the Playwright of the tests and Google Chrome. It needs the network for General Sans.
+
 ## Tests
 
-`tests/` holds browser tests (pytest and Playwright) for the homepage carousel: which clip plays, the arrows, Pause, the end of a clip, off screen, Reduce Motion, phone width, and the page without JavaScript. They serve this folder on a free local port and drive the Google Chrome installed on the machine, because Playwright's own Chromium can't play the H.264 clips. Nothing outside 127.0.0.1 is fetched.
+`tests/` holds browser tests (pytest and Playwright) for the homepage carousel: which clip plays, the arrows, Pause, the end of a clip, off screen, Reduce Motion, phone width, and the page without JavaScript. `test_seo.py` reads `robots.txt`, `sitemap.xml` and each page's head, with no browser. The carousel tests serve this folder on a free local port and drive the Google Chrome installed on the machine, because Playwright's own Chromium can't play the H.264 clips. Nothing outside 127.0.0.1 is fetched.
 
 ```sh
 uv run --directory website/tests pytest -q
