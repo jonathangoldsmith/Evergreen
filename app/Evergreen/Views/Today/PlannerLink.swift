@@ -1,8 +1,7 @@
 import SwiftUI
 
 /// The row under the week's plan that opens the harness planner's next 7 days.
-/// Shown only when the harness is set up (its secret is in Settings or
-/// app/Secrets.xcconfig).
+/// Shown only when the person allowed uploads (`AppModel.plannerAvailable`).
 struct PlannerLink: View {
     @State private var showing = false
     /// Grows with the icon's text size, so the icon never overlaps the title.

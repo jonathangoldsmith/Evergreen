@@ -6,9 +6,8 @@ persistent store and a coach share survives a round trip through it.
 With a throwaway anonymous id it registers a device, creates a coach share, opens it the way
 a coach does (`POST /coach/view`, the token never in a URL), lists it, revokes it, sees the
 link go inactive, then erases the id with DELETE. Coach shares have no in-memory fallback,
-so reading one back means it's in the database and a cold start keeps it. Needs
-HARNESS_SECRET (the environment, harness/.env, or else app/Secrets.xcconfig, the one the app is
-built with); prints neither it nor any token. Exits 1 on any failure.
+so reading one back means it's in the database and a cold start keeps it. It sends no shared
+secret, like the app: registering is open. Prints no token. Exits 1 on any failure.
 """
 from __future__ import annotations
 
@@ -17,29 +16,13 @@ import secrets
 import sys
 import urllib.error
 import urllib.request
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from harness import config  # noqa: E402  (loads harness/.env)
-
-def _secret() -> str:
-    if config.HARNESS_SECRET:
-        return config.HARNESS_SECRET
-    xcconfig = Path(__file__).resolve().parents[2] / "app" / "Secrets.xcconfig"
-    for line in xcconfig.read_text().splitlines() if xcconfig.exists() else []:
-        key, _, value = line.partition("=")
-        if key.strip() == "HARNESS_SECRET":
-            return value.strip()
-    return ""
-
-
-SECRET = _secret()
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "https://api.evergreenwellness.app").rstrip("/")
 NAME = "Smoke check"
 
 
 def call(method: str, path: str, body: dict | None = None, token: str | None = None) -> tuple[int, str]:
-    headers = {"Content-Type": "application/json", "X-Harness-Secret": SECRET}
+    headers = {"Content-Type": "application/json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     data = json.dumps(body).encode() if body is not None else None
@@ -64,7 +47,7 @@ def main() -> None:
 
     user = "usr_" + secrets.token_hex(8)
     status, text = call("POST", "/devices", {"user": user})
-    check(status == 200, "a throwaway device registers" + ("" if status != 401 else " (set HARNESS_SECRET)"))
+    check(status == 200, "a throwaway device registers without the shared secret")
     device = json.loads(text)["token"]
     try:
         status, text = call("POST", f"/users/{user}/coach-shares", {"displayName": NAME}, device)

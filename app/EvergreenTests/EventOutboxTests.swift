@@ -102,10 +102,10 @@ struct EventOutboxTests {
     }
 
     @Test func theRequestGoesToTheUsersEventsRoute() throws {
-        let client = EventsClient(baseURL: URL(string: "https://harness.example")!, secret: "s", user: "usr_0123456789abcdef")
+        let client = EventsClient(baseURL: URL(string: "https://harness.example")!, user: "usr_0123456789abcdef")
         let request = try client.request([.consent(research: false, version: 1, at: Fixture.at(9), calendar: Fixture.calendar)])
         #expect(request.url?.absoluteString == "https://harness.example/users/usr_0123456789abcdef/events")
-        #expect(request.httpMethod == "POST" && request.value(forHTTPHeaderField: "X-Harness-Secret") == "s")
+        #expect(request.httpMethod == "POST")
         let body = try #require(request.httpBody)
         let object = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
         let first = try #require((object["events"] as? [[String: Any]])?.first)

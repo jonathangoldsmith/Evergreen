@@ -13,7 +13,7 @@ struct StandInAgent: Agent {
     var name: String { "Offline stand-in" }
     /// Where live Senso evidence comes from; nil uses the bundled passages.
     var evidence: EvidenceClient? = EvidenceClient.configured()
-    /// Who picks Jordan's shoes; nil (no harness secret) uses the stand-in's own pick.
+    /// Who picks Jordan's shoes; nil uses the stand-in's own pick.
     var recommend: RecommendClient? = RecommendClient.configured()
 
     static let basePoints = 20

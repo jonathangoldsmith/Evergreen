@@ -64,7 +64,7 @@ jobs:
           phones = [d for runtime, ds in sorted(devices.items()) if "iOS" in runtime for d in ds if d["name"].startswith("iPhone")]
           print(phones[-1]["udid"])')"
           echo "udid=$udid" >> "$GITHUB_OUTPUT"
-      # No Secrets.xcconfig in CI: the app builds without Amplitude or the harness secret.
+      # No Secrets.xcconfig in CI: the app builds without Amplitude.
       # The runner is in UTC; tests that depend on the day pass their own calendar.
       - name: Test
         run: |

@@ -4,8 +4,8 @@ import Foundation
 // engine, ask-first shoes for Jordan. Each change in a purchase's life is a new
 // action with its own stable id, because the phone ignores ids it already has;
 // the UI folds them by `purchaseId`. Rules live only here on demo day (eng
-// review D1); the harness serves Senso evidence through `POST /evidence` and,
-// with its secret set, Jordan's pick through `POST /shoes/recommend`.
+// review D1); the harness serves Senso evidence through `POST /evidence` and
+// Jordan's pick through `POST /shoes/recommend`.
 
 extension StandInAgent {
     /// Workouts carry no distance, so mileage uses a fixed 9 min/mi pace.
@@ -278,7 +278,7 @@ extension StandInAgent {
 
     /// The harness's pick (harness/INTEGRATION.md), under Swift's stable id.
     /// Its status already follows the mandate and its options carry `arrives`
-    /// for the break-in runs. Nil without a harness secret, on any failure, or
+    /// for the break-in runs. Nil without a harness, on any failure, or
     /// when the harness reads the pair as fresh: the stand-in's own pick runs.
     private func harnessShoes(
         _ s: TickSnapshot, id: String, miles: Int, boughtOn: Date, raceDate: Date, cal: Calendar

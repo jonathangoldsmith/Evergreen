@@ -12,28 +12,41 @@ struct RecommendClientTests {
         return defaults
     }
 
-    /// A bundle with no Info.plist, so a secret built into the app doesn't leak in.
-    static let bare = Bundle(url: FileManager.default.temporaryDirectory)!
-
-    @Test func offWithoutASecret() {
-        #expect(RecommendClient.configured(defaults: Self.defaults([:]), bundle: Self.bare) == nil)
-        #expect(RecommendClient.configured(defaults: Self.defaults(["recommend_url": "https://example.com"]),
-                                           bundle: Self.bare) == nil)
+    @Test func theAppUsesTheDeployedHarnessAndATestRunNone() {
+        #expect(RecommendClient.configured(defaults: Self.defaults([:]), isTestRun: false)?.baseURL == RecommendClient.defaultURL)
+        #expect(RecommendClient.configured(defaults: Self.defaults([:])) == nil)
     }
 
-    @Test func aSecretAloneUsesTheDeployedHarness() throws {
-        let client = try #require(RecommendClient.configured(defaults: Self.defaults(["harness_secret": " s3cret "]),
-                                                             bundle: Self.bare))
-        #expect(client.baseURL == RecommendClient.defaultURL)
-        #expect(client.secret == "s3cret")
+    @Test func theSettingsURLWinsAndMustBeHTTP() {
+        for isTestRun in [true, false] {
+            #expect(RecommendClient.configured(defaults: Self.defaults(["recommend_url": " http://localhost:8000 "]),
+                                               isTestRun: isTestRun)?.baseURL.absoluteString == "http://localhost:8000")
+            #expect(RecommendClient.configured(defaults: Self.defaults(["recommend_url": "ftp://x"]), isTestRun: isTestRun) == nil)
+        }
     }
 
-    @Test func theSettingsURLWinsAndMustBeHTTP() throws {
-        let local = try #require(RecommendClient.configured(
-            defaults: Self.defaults(["harness_secret": "s", "recommend_url": "http://localhost:8000"]), bundle: Self.bare))
-        #expect(local.baseURL.absoluteString == "http://localhost:8000")
-        #expect(RecommendClient.configured(
-            defaults: Self.defaults(["harness_secret": "s", "recommend_url": "ftp://x"]), bundle: Self.bare) == nil)
+    /// Anyone who has the app can read its Info.plist and its Settings page.
+    @Test func theAppCarriesNoHarnessSecret() throws {
+        #expect(Bundle.main.object(forInfoDictionaryKey: "HARNESS_SECRET") == nil)
+        let settings = try #require(Bundle.main.url(forResource: "Root", withExtension: "plist", subdirectory: "Settings.bundle"))
+        #expect(try !String(decoding: Data(contentsOf: settings), as: UTF8.self).contains("harness_secret"))
+    }
+
+    /// Jordan's pick is asked for with this install's device token and no shared secret.
+    @Test func thePickIsAskedForWithTheDeviceToken() async throws {
+        let harness = UserDataClientTests.FakeHarness(["POST /devices": [(200, #"{"token":"tok-1"}"#)],
+                                                       "POST /shoes/recommend": [(200, "{}")]])
+        let transport: HarnessRequest.Transport = { try await harness.handle($0) }
+        let auth = DeviceAuth(account: "test-\(UUID().uuidString)", transport: transport)
+        let client = RecommendClient(baseURL: UserDataClientTests.base, user: UserDataClientTests.user,
+                                     transport: transport, auth: auth)
+        defer { Task { await auth.forget("tok-1", baseURL: UserDataClientTests.base) } }
+        let day = Date(timeIntervalSince1970: 1_795_000_000)
+        #expect(await client.shoes(persona: "jordan", now: day, boughtOn: day, startMiles: 267, raceDate: day,
+                                   mandate: [], cal: Calendar(identifier: .gregorian)) == nil)
+        let sent = try #require(await harness.requests("POST /shoes/recommend").first)
+        #expect(sent.value(forHTTPHeaderField: "Authorization") == "Bearer tok-1")
+        #expect(sent.value(forHTTPHeaderField: "X-Harness-Secret") == nil)
     }
 
     /// The harness counts delivery from midnight in `now`'s offset, so the phone

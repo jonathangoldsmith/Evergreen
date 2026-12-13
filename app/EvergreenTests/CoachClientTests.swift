@@ -4,8 +4,7 @@ import Testing
 
 /// The coach link (range plan item 20): where it points and what the app sends.
 struct CoachClientTests {
-    static let client = CoachClient(baseURL: URL(string: "https://harness.example")!, secret: "s",
-                                    user: "usr_0123456789abcdef")
+    static let client = CoachClient(baseURL: URL(string: "https://harness.example")!, user: "usr_0123456789abcdef")
 
     @Test func theLinkIsThePublicCoachPage() {
         #expect(Self.client.link(for: "abc_DEF-123").absoluteString == "https://harness.example/coach#abc_DEF-123")

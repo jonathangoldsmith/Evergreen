@@ -56,15 +56,6 @@ struct PlannerClientTests {
         #expect(json.contains("\"ratedBy\":\"person\""))
     }
 
-    @Test func offWithoutTheHarnessSecret() {
-        let defaults = UserDefaults(suiteName: "planner-\(UUID().uuidString)")!
-        #expect(PlannerClient.configured(defaults: defaults, bundle: Bundle(url: FileManager.default.temporaryDirectory)!) == nil)
-        defaults.set("s3cret", forKey: "harness_secret")
-        let client = PlannerClient.configured(defaults: defaults, bundle: Bundle(url: FileManager.default.temporaryDirectory)!)
-        #expect(client?.baseURL == RecommendClient.defaultURL)
-        #expect(client?.secret == "s3cret")
-    }
-
     /// Trimmed from a live answer for Jordan on 2026-11-20, plus a race-day note.
     static let answer = """
     {"summary": "Your last 7 days carried 0.74× your usual training load, so this week is planned at 1513 (cap 1957). Readiness: normal.",
@@ -108,12 +99,12 @@ struct PlannerClientTests {
         #expect(plan.memorySource == "bundled")
     }
 
-    // --- a real person's week carries their device token (range plan task T12) ---
+    // --- every week carries the device token (range plan task T12) ---
 
     static func client(_ harness: UserDataClientTests.FakeHarness) -> (PlannerClient, DeviceAuth) {
         let transport: HarnessRequest.Transport = { try await harness.handle($0) }
         let auth = DeviceAuth(account: "test-\(UUID().uuidString)", transport: transport)
-        return (PlannerClient(baseURL: UserDataClientTests.base, secret: "s3cret", transport: transport, auth: auth), auth)
+        return (PlannerClient(baseURL: UserDataClientTests.base, user: UserDataClientTests.user, transport: transport, auth: auth), auth)
     }
 
     static func body(user: String?) -> PlannerClient.Request {
@@ -126,28 +117,30 @@ struct PlannerClientTests {
         let harness = UserDataClientTests.FakeHarness(["POST /devices": [(200, #"{"token":"tok-1"}"#)],
                                                        "POST /workouts/recommend": [(200, Self.answer)]])
         let (client, auth) = Self.client(harness)
-        defer { Task { await auth.forget() } }
+        defer { Task { await auth.forget("tok-1", baseURL: UserDataClientTests.base) } }
         _ = try await client.week(Self.body(user: UserDataClientTests.user))
         let sent = try #require(await harness.requests("POST /workouts/recommend").first)
         #expect(sent.value(forHTTPHeaderField: "Authorization") == "Bearer tok-1")
-        #expect(sent.value(forHTTPHeaderField: "X-Harness-Secret") == "s3cret")
+        #expect(sent.value(forHTTPHeaderField: "X-Harness-Secret") == nil)
     }
 
-    @Test func aDemoPersonsWeekRegistersNothing() async throws {
-        let harness = UserDataClientTests.FakeHarness(["POST /workouts/recommend": [(200, Self.answer)]])
+    /// The body names nobody, but the route is closed without a token.
+    @Test func aDemoPersonsWeekSendsTheDeviceTokenToo() async throws {
+        let harness = UserDataClientTests.FakeHarness(["POST /devices": [(200, #"{"token":"tok-1"}"#)],
+                                                       "POST /workouts/recommend": [(200, Self.answer)]])
         let (client, auth) = Self.client(harness)
-        defer { Task { await auth.forget() } }
+        defer { Task { await auth.forget("tok-1", baseURL: UserDataClientTests.base) } }
         _ = try await client.week(Self.body(user: nil))
-        #expect(await harness.requests("POST /devices").isEmpty)
         let sent = try #require(await harness.requests("POST /workouts/recommend").first)
-        #expect(sent.value(forHTTPHeaderField: "Authorization") == nil)
+        #expect(sent.value(forHTTPHeaderField: "Authorization") == "Bearer tok-1")
+        #expect(sent.httpBody.map { !String(decoding: $0, as: UTF8.self).contains("usr_") } == true)
     }
 
     @Test func aRefusalIsReportedWithItsStatus() async {
         let harness = UserDataClientTests.FakeHarness(["POST /devices": [(200, #"{"token":"t"}"#)],
                                                        "POST /workouts/recommend": [(403, "")]])
         let (client, auth) = Self.client(harness)
-        defer { Task { await auth.forget() } }
+        defer { Task { await auth.forget("t", baseURL: UserDataClientTests.base) } }
         await #expect(throws: PlannerClient.Failure.refused(status: 403)) {
             try await client.week(Self.body(user: UserDataClientTests.user))
         }

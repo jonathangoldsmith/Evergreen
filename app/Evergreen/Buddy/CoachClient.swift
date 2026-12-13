@@ -5,13 +5,12 @@ import Foundation
 /// renew and revoke. The link's token appears only in the answer to create.
 struct CoachClient: Sendable {
     let baseURL: URL
-    let secret: String
     let user: String
 
     static let timeout: TimeInterval = 10
 
     static func configured(user: String = DeviceIdentity.userId) -> CoachClient? {
-        RecommendClient.configured().map { CoachClient(baseURL: $0.baseURL, secret: $0.secret, user: user) }
+        RecommendClient.configured().map { CoachClient(baseURL: $0.baseURL, user: user) }
     }
 
     struct Share: Codable, Hashable, Sendable, Identifiable {
@@ -72,7 +71,6 @@ struct CoachClient: Sendable {
         for part in path.split(separator: "/") { url = url.appending(path: String(part)) }
         var request = URLRequest(url: url, timeoutInterval: Self.timeout)
         request.httpMethod = method
-        request.setValue(secret, forHTTPHeaderField: "X-Harness-Secret")
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try? JSONEncoder().encode(body)
@@ -83,7 +81,7 @@ struct CoachClient: Sendable {
     private func call<T: Decodable>(_ method: String, _ path: String, _ body: [String: Value]? = nil) async throws(BuddyClient.Failure) -> T {
         let answer: (Data, Int)
         do {
-            answer = try await HarnessRequest.send(request(method, path, body), baseURL: baseURL, secret: secret, user: user)
+            answer = try await HarnessRequest.send(request(method, path, body), baseURL: baseURL, user: user)
         } catch { throw .unreachable }
         let status = answer.1
         guard (200..<300).contains(status) else {

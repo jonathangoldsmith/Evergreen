@@ -105,12 +105,12 @@ Banners show even with the app open. Tapping one opens Today and ticks.
 
 Surya's harness (`harness/`, live at `https://api.evergreenwellness.app`, see [harness/INTEGRATION.md](../harness/INTEGRATION.md)) picks Jordan's next pair from real review sites, ranks it on Superlinked SIE, cites Senso and logs every decision in its Postgres database. `Agent/RecommendClient.swift` asks its `POST /shoes/recommend` when the stand-in's shoe rule fires (375 miles, race within 14 days), and the answer is the card's `Purchase`. Swift keeps the trigger, the `shoes-<boughtOn>` id, Order it / Not now / Cancel order, the break-in runs and the calendar.
 
-- **Turn it on:** put the shared secret (Surya has it) in `app/Secrets.xcconfig` as `HARNESS_SECRET = …`, or in iOS Settings → Evergreen → Harness secret. The URL defaults to the deployed harness; Shoes URL overrides it (for example `http://localhost:8000`).
-- **Fallback:** no secret, no answer within 6 seconds, any error, or the harness reading the pair as fresh → the stand-in's own pick (Pacer 9) with cached passages.
+- **When it's on:** once the person allows uploads. There's nothing to set up: the app signs with its own device token (`DeviceAuth`) and carries no shared secret. iOS Settings → Evergreen → Shoes URL picks another harness (for example `http://localhost:8000`). Unit tests have no harness, so they never reach production.
+- **Fallback:** uploads off, no device token, no answer within 6 seconds, any error, or the harness reading the pair as fresh → the stand-in's own pick (Pacer 9) with cached passages.
 - **Before the demo:** `curl -X POST https://api.evergreenwellness.app/warm -H "X-Harness-Secret: $SECRET"` so the first pick doesn't wait for a cold model.
 - Why this pair shows the first 5 options and a "Show N more" button for the rest.
 
-**Next 7 days from the planner:** with the same secret, a row under Today's plan opens the harness's `POST /workouts/recommend` (`Agent/PlannerClient.swift`, `Views/Today/WeekPlanView.swift`). It sends the demo clock, the shoe wear and race from the shoe beat, the new pair's arrival once one is ordered, and the busy times, and shows the 7 days with each reason, source and, when the harness has a guess, how hard it will likely feel, plus optional suggestions marked "not booked". It's a read-only preview: nothing is added to the plan or the calendar. With uploads allowed it also sends the phone's memory (`MemoryEngine.plannerMemory`: the planner text, plus as facts its profile and rolling lines and the usual-time lines), demo people included; without it, the harness plans from the memory agent's bundled copy.
+**Next 7 days from the planner:** with uploads allowed, a row under Today's plan opens the harness's `POST /workouts/recommend` (`Agent/PlannerClient.swift`, `Views/Today/WeekPlanView.swift`). It sends the demo clock, the shoe wear and race from the shoe beat, the new pair's arrival once one is ordered, and the busy times, and shows the 7 days with each reason, source and, when the harness has a guess, how hard it will likely feel, plus optional suggestions marked "not booked". It's a read-only preview: nothing is added to the plan or the calendar. With uploads allowed it also sends the phone's memory (`MemoryEngine.plannerMemory`: the planner text, plus as facts its profile and rolling lines and the usual-time lines), demo people included; without it, the harness plans from the memory agent's bundled copy.
 
 `harness_url` is different: it swaps the whole agent. Leave it empty.
 
@@ -161,7 +161,7 @@ The plan is [docs/designs/evergreen-training-range.md](../docs/designs/evergreen
 
 ## The coach page, device auth and CI (milestone 3)
 
-- The coach page is the harness's (`harness/`); the app shares a link from Your data → People. Every `/users/{id}/...` call carries a per-device token from `POST /devices`, kept in the Keychain (`DeviceAuth`) and sent by `HarnessRequest.send`.
+- The coach page is the harness's (`harness/`); the app shares a link from Your data → People. Every harness call carries a per-device token from `POST /devices`, kept in the Keychain (`DeviceAuth`) and sent by `HarnessRequest.send`.
 - The rule has a Python twin (`harness/guardrail.py`); `contract/fixtures/guardrail.json` runs against both. CI (`.github/workflows/tests.yml`) runs pytest and the app tests in UTC.
 
 ## The return plan and the watch (milestone 4)
