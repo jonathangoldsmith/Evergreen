@@ -253,7 +253,7 @@ def build(req: WorkoutsRequest) -> dict:
         if said.get("off"):
             continue                                    # the person said to leave this weekday's workout off (D54)
         if said.get("minutes") and s["minutes"] > said["minutes"]:
-            s["tags"].append(f"cut to {said['minutes']} min: you said {s['minutes']} min is usually too long")
+            s["tags"].append(f"cut to {said['minutes']} min: you said it's usually too long")
             s["minutes"] = said["minutes"]
         if said.get("easy"):
             s["effort"] = min(s["effort"], 4.0)

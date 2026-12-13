@@ -166,7 +166,8 @@ def test_a_length_easy_or_left_off_answer_changes_the_preview(offline):
     phone["facts"] = [{"text": line(first, "too long, cut to 20 min")}, {"text": line(second, "not today, left off")}]
     after = {a["id"]: a for a in c.post("/workouts/recommend", json={**req().model_dump(mode="json"), "memory": phone}).json()["actions"]}
     assert mins(after[first["id"]]) == 20
-    assert any("usually too long" in r for r in after[first["id"]]["rules"])
+    # No other length: the usual one isn't always the one the person saw (the week's load can shorten it).
+    assert "cut to 20 min: you said it's usually too long" in after[first["id"]]["rules"]
     assert second["id"] not in after
 
 
