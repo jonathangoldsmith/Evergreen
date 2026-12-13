@@ -14,7 +14,7 @@ enum AnalyticsEvent: Hashable, Sendable {
     case comebackDone
     /// paired or unpaired (item 9's list).
     case buddy(String)
-    /// check_in or swap, never the answer (item 9's list).
+    /// check_in, swap or skip, never the answer (item 9's list).
     case watchAction(String)
     /// The same words, for an answer from the phone widget.
     case widgetAction(String)
@@ -57,7 +57,7 @@ enum AnalyticsEvent: Hashable, Sendable {
         case .backtestCompleted(let answered):
             ["answered": String(answered)]
         case .watchAction(let kind), .widgetAction(let kind):
-            ["kind": kind == "swap" ? "swap" : "check_in"]
+            ["kind": ["swap", "skip"].contains(kind) ? kind : "check_in"]
         case .buddy(let action):
             ["action": action == "paired" ? "paired" : "unpaired"]
         case .rangeReportViewed, .comebackBooked, .comebackDone:

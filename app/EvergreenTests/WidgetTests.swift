@@ -71,6 +71,7 @@ struct WidgetTests {
         #expect(AnalyticsEvent.widgetAction("swap").name == "widget_action")
         #expect(AnalyticsEvent.widgetAction("swap").properties == ["kind": "swap"])
         #expect(AnalyticsEvent.widgetAction("sore").properties == ["kind": "check_in"])
+        #expect(AnalyticsEvent.widgetAction("skip").properties == ["kind": "skip"])
     }
 
     @Test func onlyAChangedStateReloadsTheWidget() {

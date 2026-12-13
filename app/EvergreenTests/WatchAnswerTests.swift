@@ -61,6 +61,7 @@ struct WatchAnswerTests {
     @Test func theWatchActionEventIsWordsOnly() {
         #expect(AnalyticsEvent.watchAction("swap").properties == ["kind": "swap"])
         #expect(AnalyticsEvent.watchAction("sore").properties == ["kind": "check_in"])
+        #expect(AnalyticsEvent.watchAction("skip").properties == ["kind": "skip"])
     }
 
     @Test func withoutTrainingRunsTheWatchHasNoRunToAnswer() throws {
