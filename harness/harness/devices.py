@@ -1,9 +1,10 @@
 """Per-device auth (eng review D7, task E9): each install registers once and gets its own
-token; every `/users/{user}/...` route checks the token belongs to that user. The shared
-secret only guards registration, which can create a new user but read none: a user who
-already has a device can't register another. Only the token's hash is stored, in `devices`
-(Postgres), or in memory when the store is off (lost on a cold start, when the phone
-registers again). DELETE removes the device with the rest of the user's data.
+token; every `/users/{user}/...` route checks the token belongs to that user, and every
+other route the app calls acts for the token's user. Registration needs no secret (the app
+carries none) and is capped per caller IP. It can create a new user but read none: a user
+who already has a device can't register another. Only the token's hash is stored, in
+`devices` (Postgres), or in memory when the store is off (lost on a cold start, when the
+phone registers again). DELETE removes the device with the rest of the user's data.
 """
 from __future__ import annotations
 
@@ -52,6 +53,19 @@ def verify(user: str, token: str) -> bool:
     with store._conn().cursor() as cur:
         cur.execute("SELECT token_hash FROM devices WHERE user_id = %s", (user,))
         return any(hmac.compare_digest(row[0], wanted) for row in cur.fetchall())
+
+
+def user_for(token: str) -> str | None:
+    """The user this token was given to, or None for an unknown token."""
+    if not token:
+        return None
+    wanted = _hash(token)
+    if not store.enabled():
+        return next((user for user, saved in _memory.items() if hmac.compare_digest(saved, wanted)), None)
+    with store._conn().cursor() as cur:
+        cur.execute("SELECT user_id FROM devices WHERE token_hash = %s", (wanted,))
+        row = cur.fetchone()
+    return row[0] if row else None
 
 
 def forget(user: str) -> None:

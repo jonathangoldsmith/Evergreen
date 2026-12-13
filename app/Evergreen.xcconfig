@@ -2,11 +2,10 @@
 // AMPLITUDE_API_KEY comes from the git-ignored Secrets.xcconfig next to this file:
 //
 //   AMPLITUDE_API_KEY = <your project API key>
-//   HARNESS_SECRET = <the harness's shared secret, from Surya>
 //
-// Without that file both are empty: the app sends no Amplitude events and
-// Jordan's shoes are the stand-in's own pick.
+// Without that file it's empty and the app sends no Amplitude events. Never put a
+// harness secret here: everything in the app can be read by anyone who has it.
 #include? "Secrets.xcconfig"
 
-// Merged with the generated Info.plist; carries both values into the app.
+// Merged with the generated Info.plist; carries the key into the app.
 INFOPLIST_FILE = Evergreen-Info.plist

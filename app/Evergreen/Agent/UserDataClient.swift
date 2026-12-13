@@ -1,10 +1,9 @@
 import Foundation
 
 /// What Evergreen's planner keeps for this install's anonymous id, and erasing
-/// it (`GET` and `DELETE /users/{id}`). Uses the planner's URL and secret.
+/// it (`GET` and `DELETE /users/{id}`). Uses the planner's URL.
 struct UserDataClient: Sendable {
     let baseURL: URL
-    let secret: String
     let user: String
     /// The network and the device token; tests pass fakes (eng review D3, task E3).
     var transport: HarnessRequest.Transport = HarnessRequest.urlSession
@@ -13,7 +12,7 @@ struct UserDataClient: Sendable {
     static let timeout: TimeInterval = 10
 
     static func configured(user: String = DeviceIdentity.userId) -> UserDataClient? {
-        RecommendClient.configured().map { UserDataClient(baseURL: $0.baseURL, secret: $0.secret, user: user) }
+        RecommendClient.configured().map { UserDataClient(baseURL: $0.baseURL, user: user) }
     }
 
     /// The harness's answer from `GET /users/{id}`.
@@ -41,10 +40,9 @@ struct UserDataClient: Sendable {
     private func send(_ method: String) async throws(Failure) -> Data {
         var request = URLRequest(url: baseURL.appending(path: "users").appending(path: user), timeoutInterval: Self.timeout)
         request.httpMethod = method
-        request.setValue(secret, forHTTPHeaderField: "X-Harness-Secret")
         let answer: (Data, Int)
         do {
-            answer = try await HarnessRequest.send(request, baseURL: baseURL, secret: secret, user: user,
+            answer = try await HarnessRequest.send(request, baseURL: baseURL, user: user,
                                                    transport: transport, auth: auth)
         } catch { throw .unreachable }
         guard (200..<300).contains(answer.1) else { throw .refused }

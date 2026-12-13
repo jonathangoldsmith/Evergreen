@@ -250,7 +250,7 @@ final class AppModel {
     // MARK: Harness planner (read-only)
 
     /// Whether the harness planner is set up (it shares the shoe pick's
-    /// secret) and may be asked: its request carries calendar busy times, so
+    /// URL) and may be asked: its request carries calendar busy times, so
     /// "Keep it on my phone" hides it (BN2).
     var plannerAvailable: Bool { mayUpload && PlannerClient.configured() != nil }
 

@@ -29,7 +29,7 @@ The carousel under the hero plays four 8-second recordings of the app (`clips/*.
 
 To record one again:
 
-1. Build the Evergreen scheme for an iPhone Pro Max simulator and launch it. Without `app/Secrets.xcconfig` the shoe pick is the stand-in's "Pacer 9", so no real brand is on screen.
+1. Build the Evergreen scheme for an iPhone Pro Max simulator and launch it. With uploads off ("Keep it on my phone") the shoe pick is the stand-in's "Pacer 9", so no real brand is on screen.
 2. Set a clean status bar:
    ```sh
    xcrun simctl status_bar booted override --time "9:41" --batteryState discharging --batteryLevel 100 --wifiBars 3 --cellularMode active --cellularBars 4
