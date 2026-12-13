@@ -41,6 +41,10 @@ struct PlanItem: Codable, Hashable, Identifiable {
     /// Points for finishing it; a comeback carries 2× (Nature 2021 megastudy).
     var points: Int
     var source: Source
+
+    /// Whether the person can change or skip it here. A brake swap and a return-to-running
+    /// session follow their own plans, so a change recorded on them would not take.
+    var canChange: Bool { source != .swap && source != .returnSession }
 }
 
 /// A completed workout: mock history, real HealthKit import, or the demo control.
@@ -76,6 +80,10 @@ struct AgentAction: Codable, Hashable, Identifiable {
         /// A purchase or one of its later states, a one-off workout it added
         /// (break-in runs), and what happened after (the shopping beat).
         case purchase, cancelPurchase, purchaseOutcome, addWorkout
+        /// The person's own changes from the change sheet (learning loop Part 3), in
+        /// Swift only: the harness keeps no list of kinds. A skip takes the workout off
+        /// the plan; an ease keeps its slot and marks it kept easy.
+        case skip, ease
     }
 
     var id: String

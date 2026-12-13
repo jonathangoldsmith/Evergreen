@@ -141,6 +141,30 @@ def usual_times(mem: dict | None) -> dict[tuple[str, int], int]:
     return {(day, int(hour)): int(h) * 60 + int(m) for text in texts for day, hour, h, m in USUAL.findall(text)}
 
 
+# The phone's rule for Part 3's answers (memory-agent/src/memory/usual-times.mjs, learning loop D42 to D44, D54): a "Usually"
+# answer about length, effort or a skipped day ends with what the person picked, and it covers that weekday's workout of that
+# activity at any time (D43). The same fixture pins this copy and its activity words (P3-A3).
+ANSWER = re.compile(r"Declined 1 ([a-z]+) suggested for (\w{3}) \d\d:00 as [\w ]+?(?:, moved to \d\d:\d\d)?"
+                    r"(?:, cut to (\d{1,3}) min)?(, kept easy)?(, left off)? \(recommendation")
+ACTIVITY_TYPES = {"run": ["Running"], "walk": ["Walking"], "cycle": ["Cycling"], "swim": ["Swimming"],
+                  "strength": ["TraditionalStrengthTraining", "FunctionalStrengthTraining"], "yoga": ["Yoga"], "hike": ["Hiking"],
+                  "row": ["Rowing"], "elliptical": ["Elliptical"], "hiit": ["HighIntensityIntervalTraining"], "pilates": ["Pilates"],
+                  "dance": ["Dance"]}
+
+
+def learned_answers(mem: dict | None) -> dict[tuple[str, str], dict]:
+    """{(weekday, HealthKit activity): {"minutes": 25, "easy": True, "off": True}} from the answers in effect, as the phone's
+    memory writes them: 'Declined 1 run suggested for Wed 07:00 as too long, cut to 25 min (recommendation rec_…)'."""
+    texts = [(mem or {}).get("plannerText") or ""] + [f["text"] for f in (mem or {}).get("facts", [])]
+    out: dict[tuple[str, str], dict] = {}
+    for text in texts:
+        for word, day, cut, easy, off in ANSWER.findall(text):
+            said = {**({"minutes": int(cut)} if cut else {}), **({"easy": True} if easy else {}), **({"off": True} if off else {})}
+            for kind in ACTIVITY_TYPES.get(word, []) if said else []:
+                out.setdefault((day, kind), {}).update(said)
+    return out
+
+
 def learned_start(start: datetime, end: datetime, usual: dict[tuple[str, int], int],
                   busy: list[tuple[datetime, datetime]], others: list[tuple[datetime, datetime]], now: datetime) -> Optional[datetime]:
     """Where a usual time moves a session, or None. A session under a busy time is left to the busy rule. When the
@@ -202,6 +226,7 @@ def build(req: WorkoutsRequest) -> dict:
     sig = signals(ws, days, now)
     mem, mem_source = data.resolve_memory(req.memory, req.persona)
     slots = memory_slots(mem)
+    answers = learned_answers(mem)
     week = usual_week(ws, now)
     cond = condition(ws, req.shoes, now) if req.shoes else None
     worn = bool(cond and cond.status == "replace")
@@ -224,6 +249,15 @@ def build(req: WorkoutsRequest) -> dict:
              "hour": slots.get((WEEKDAYS[wd], usual["activityType"]), usual["hour"]), "tags": [], "usual": usual["label"]}
         if (WEEKDAYS[wd], usual["activityType"]) in slots:
             s["tags"].append(f"your usual {WEEKDAYS[wd]} {s['hour']:02d}:00 slot (memory)")
+        said = answers.get((WEEKDAYS[wd], usual["activityType"]), {})
+        if said.get("off"):
+            continue                                    # the person said to leave this weekday's workout off (D54)
+        if said.get("minutes") and s["minutes"] > said["minutes"]:
+            s["tags"].append(f"cut to {said['minutes']} min: you said {s['minutes']} min is usually too long")
+            s["minutes"] = said["minutes"]
+        if said.get("easy"):
+            s["effort"] = min(s["effort"], 4.0)
+            s["tags"].append("you said it's usually too hard → easy")
         if wd == long_day:
             s["tags"].append("long run")
         days_to_race = (req.raceDate - day).days if req.raceDate else None

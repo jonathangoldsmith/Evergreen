@@ -16,7 +16,7 @@ Evergreen should get better for each person as they use it. Step 1 closes one lo
 - D7 (2026-12-08): one half-height change sheet with the follow-up inside it.
 - D8 (2026-12-08): intensity is a word on the row; the sentence lives in the sheet and the preview.
 - D9 (2026-12-08): the founder asked for three more things: a "stop doing this" row in the sheet for a workout changed by learning, DESIGN.md updated in the same change, and a second opinion on the plan.
-- D10 (2026-12-08, after the second opinion): "Usually" teaches the time the person picked, and one answer is enough. The answer's line keeps the picked time, and `memory-agent/src/memory/usual-times.mjs` holds the rule. This replaces the standing-entry rule in changes 1 and 10 and in "Rules and numbers", which are not yet rewritten.
+- D10 (2026-12-08, after the second opinion): "Usually" teaches the time the person picked, and one answer is enough. The answer's line keeps the picked time, and `memory-agent/src/memory/usual-times.mjs` holds the rule. This replaces the standing-entry rule in changes 1 and 10 and in "Rules and numbers" (both rewritten with Part 1; Part 3 rewritten to match on 2026-12-10).
 - D11 (2026-12-08): a learned change shows on the row only (badge and reason), with "Put it back" in the change sheet. It never takes over Today's card. This replaces the card in D6.
 - D12 (2026-12-08): the harness's copy of the rule and the shared fixture stay. The app does not send its memory in Part 1; change 9 moves to Part 2.
 - D13 (2026-12-08, from the demo): the Your data line says "around 8 AM", not "8:00 AM". The memory keeps the hour, and the line must not name a time the person never gave. The row and the question keep the workout's own time.
@@ -33,7 +33,10 @@ Evergreen should get better for each person as they use it. Step 1 closes one lo
 - D38 (2026-12-09, Part 2 eng re-review): "Forget ratings" also deletes the effort samples Evergreen saved to Apple Health, so the guess truly falls back.
 - D39 (2026-12-09, Part 2 eng re-review): the additions' regression contract, P9 to P12 preserved and I7 to I9 intended, each with a unit test.
 - D40 (2026-12-09): ready to implement. Navigation only; the plan is committed on `learning-loop-part2` and the build starts with T13 to T30.
+- D41 to D49 (2026-12-11, Part 3 eng review): the original arrangement (D41); Shorter teaches the length the person picks (D42); a length or easy answer covers that weekday's workout of the same activity (D43); "Keep it easy" keeps the length (D44); a skipped workout stays as a muted "Skipped" row with Undo on Today's card (D45); each skip stores a "not today" tap that never becomes a standing entry (D46); Undo forgets it (D47); the regression contract P4, P13 to P17 and I10 to I15 with unit tests (D48); `preference_learned` fires at the first "Usually" answer, built in Part 3 (D49). See the Part 3 eng review record.
+- D51 to D57 (2026-12-12, Part 3 CEO review): Scope expansion (D51); two "Hard" ratings offer "keep it easy" (D52); "Not today" on the reminder (D53); two skips offer "leave them off" (D54); "Not today" on the Watch (D55); a guess on each Shorter length (D56); documents approved (D57). See the Part 3 CEO review record.
 - Build status (2026-12-08): Part 1 is built across the memory layer, the harness and the app. Tests: memory 520 of 520, harness 210 passed and 1 skipped, iOS 325 of 326. The one iOS failure, `refreshingAccessMarksItChecked()` in `NotificationsNoticeTests`, also times out on `main` without these changes. A rehearsal of the demo then found that the same answer given again after "Stop moving" did not move the workout; that is fixed, and with the wording change of D13 `LearningTests` is at 13 of 13 (the full iOS suite was not run again after these two changes). Checked in the simulator and recorded in `recordings/learning-loop-usual-time.mp4`: the change sheet, the question, the confirmation, the learned move on its row, the "Put it back" and "Stop moving" rows, the Your data list and Forget. Not checked on screen: accessibility text sizes, dark mode. Parts 2 and 3 are not started.
+- Build status (2026-12-13): Part 3 is built across the memory layer, the harness and the app. Tests: memory 536 of 536, harness 257 passed and 1 skipped, website 18 of 18, iOS 383 of 383 (with `main` as of PR 60 merged in). Checked in the iPhone simulator and recorded in `recordings/learning-loop-changes.mp4`: Shorter with "Yes, usually", Keep it easy, a skip and its Undo, both offer cards, Your data, the reminder's "Not today" with the phone locked, and the Watch's "Not today" reaching the phone (paired Watch simulator). Today, the offer cards and the change sheet were also checked at the largest accessibility text size in dark mode. Not checked on screen: a Watch tap made while the phone is out of reach, and anything on a real iPhone or Watch.
 
 ## What exists today (checked 2026-12-07)
 
@@ -52,28 +55,28 @@ Evergreen should get better for each person as they use it. Step 1 closes one lo
 ## The loop
 
 ```
- PlanRow sheet: "Change this workout"
-   Move it ─ Make it shorter ─ Make it easier ─ Skip it
-        │  (move)    (shrink)        (shrink)      (skip, new kind)
-        ▼
-   "Usually, or just this once?"  ── just this once ──► nothing stored
-        │ usually
-        ▼
-   MemoryEngine.tap ─► memory store: "Declined 1 45-minute run suggested for Wed 07:00 as too long"
-        │ 2 of the same reason
-        ▼
-   preferences: standing entry ──────────────┬──────────────────────────────┐
-        │                                     │                              │
-        ▼                                     ▼                              ▼
-   memoryDraft (bundle)              PlannerClient.Request.memory     "Your data":
-   timing shift + length cut         (uploads allowed only)           what Evergreen has
-        │                                     │                       learned, each with Forget
-        ▼                                     ▼
-   recorded as agent actions         harness preview applies the
-   (card, badge, Undo, calendar)     same standing entries
+ PlanRow ─► change sheet (D7), under the intensity sentence (Part 2)
+   Another time ─ Shorter ─ Keep it easy ─ Skip this one
+     (move)       (shrink)    (ease, new)     (skip, new): nothing asked; a "not today" tap, never learned (D46)
         │
         ▼
-   Intensity (shared rule): "Likely moderate: your last 6 Thursday runs averaged effort 5."
+   "Usually, or just this once?"  ── just this once ──► nothing stored
+        │ usually (one answer is enough, D10)
+        ▼
+   MemoryEngine.tap ─► memory store: "Declined 1 run suggested for Wed 07:00 as too long, cut to 30 min (recommendation rec_…)"
+        │                            (", moved to 08:30" Part 1; ", kept easy" Part 3)
+        ├──────────────────────────────────────┬──────────────────────────────┐
+        ▼                                      ▼                              ▼
+   memoryDraft (bundle)               PlannerClient.Request.memory     "Your data":
+   new start, new end, easy           (uploads allowed, D18)           each answer with Forget
+        │                                      │
+        ▼                                      ▼
+   one learned action per workout     harness copy of the rule, pinned by
+   (badge and reason on the row,      contract/fixtures/preferences.json (D4)
+   never Today's card, D11)
+        │
+        ▼
+   Intensity (Part 2): "Usually hard, kept easy this time. You could talk in full sentences."
 ```
 
 ## Changes, in three stacked parts
@@ -126,13 +129,66 @@ Part 1 merged as #54, so Part 2 is one pull request from `main` on `learning-loo
 - A rating is one `EffortRating` row per workout (schema V4) and overrides the workout's effort everywhere through `AppModel.rated`, so the guess, training load and `HistoryPayload` read the same value. Each row keeps the ids of the effort samples Evergreen saved in Apple Health, which "Forget ratings" deletes first.
 - The memory in change 9 (D18) also sends, as facts without a kind, the profile and rolling lines the planner text shows (`MemoryEngine.factLines`), besides the usual-time lines. The harness reads fixed slots and the load and body facts only from `facts`, and a phone memory replaces its bundled copy, so without them the preview lost its fixed slots. `test_workouts.py` checks each demo week with the memory sent this way against its golden week.
 
-### Part 3: too long, too hard, not today
-15. Contract: a `skip` action kind in `Contract.swift:70`, folded into the plan at `AppModel.swift:183`. The harness keeps no list of action kinds, so nothing changes there (finding 4). A skipped plan item leaves the plan and the calendar, can be undone, and never counts as a miss or books a comeback.
-16. `AppModel`: `shorten(_:to:)` and `ease(_:)`, both recorded as the existing `shrink` kind; `skip(_:)`.
-17. Memory store: a tap can carry the planned minutes ("Declined 1 45-minute run ..."). Older lines without minutes still read.
-18. `memoryDraft` also returns length changes: for a standing "too long" or "too hard" on a weekday/hour, the session is at most 80% of the minutes it had when declined, never under 20 minutes. "Too hard" also marks it easy. Once the person's usual length is at or under that, nothing changes, so it cannot keep shrinking.
-19. Harness: the same standing entries shorten the preview's matching sessions, with their cases added to `contract/fixtures/preferences.json` (D4).
-20. "Not today" is stored and skips this one. It changes no future plan in step 1.
+### Part 3: too long, too hard, not today (working plan, rewritten 2026-12-10 against `main` at `ddd11be`)
+Parts 1 and 2 are merged (#54, #55), so Part 3 is one pull request from `main`. It follows D10: a "Usually" answer teaches what the person picked, and one answer is enough. It fits Part 2: "Easier" uses the guess's own "kept easy" (D17), and a shorter workout is guessed at its new length. What the old text said and why it changed is in the table after the changes. The Part 3 eng review settled the open parts on 2026-12-11 (D41 to D49, see its record); its tasks are T31 to T39. The Part 3 CEO review (2026-12-12, D51 to D57) added changes 20d to 20h and tasks T40 to T46.
+
+15. Contract (T5): two action kinds in Swift only, `skip` and `ease`, in `AgentAction.Kind` (`Contract.swift:74`). The harness keeps no list of action kinds (finding 4). The plan fold (`AppModel.swift:200`) drops a skipped item and leaves an eased one where it is. `ActionCopy`'s headline and symbol, `AgentCard.isMove` and the row's badge name each kind; an `ease` card has no before → after line, since the slot does not change.
+    - A skipped item leaves `plan`, so it leaves the calendar, the notifications, the Watch line and the agent's snapshot. The comeback rule reads only the snapshot's plan (`StandInAgent+Comeback.swift:14`), so a skip is never a miss and never books a comeback (P4). Undo puts it back.
+16. `AppModel`: `shorten(_:to:)` records the existing `shrink` kind at the same start with the picked length; `ease(_:)` records `ease`; `skip(_:)` records `skip`. Each is the person's own action, like `move(_:to:)` (`AppModel.swift:446`), with its own reason line (finding 9): "You picked 30 min.", "You asked for an easy one.", "You skipped this one."
+    - `isKeptEasy` (`AppModel+Intensity.swift:20`) also counts an `ease` in effect, the person's or a learned one. The row then reads "usually hard, kept easy", the sheet gives the easy talk-test cue, and the Watch line follows (D17, D26, D28).
+    - `actionUrgency` (`AppModel+Today.swift:51`) looks for the action's plan item in `plan`, and a skipped item is not there, so today a skip's card would never show its Undo. A skip is matched by its `before` slot instead, and its card keeps Undo until the workout would have started.
+    - A skipped workout stays on Today's list and the week as a muted row, "Skipped" in place of "Next time" (no strikethrough, never red); tapping it opens the sheet with only "Put it back" until it would have started (D45). `TodayPlanSection.swift` lists it beside `plan`, and `PlanRow.swift` draws it.
+    - `reason(for:)` (`TrainingInsights.swift:90`) puts a shorter or eased workout's own reason first, so a shortened long run never says "you usually go 60 min".
+16b. Change sheet (`ChangeWorkoutSheet.swift`): after "Another time", a "Shorter" group with two lengths, an "Easier" row and a "Not today" row (see Design). After a shorter length or "Keep it easy", the sheet asks the same "usually, or just this once?" question; a skip asks nothing.
+17. Memory store: a "Usually" answer about length keeps the length the person picked, and one about effort keeps that the workout was kept easy. Each goes after the reason, as Part 1's picked time does (`facts.mjs:164`, `parseTap` at `:390`): `Declined 1 run suggested for Wed 07:00 as too long, cut to 30 min (recommendation rec_...)` and `Declined 1 run suggested for Wed 07:00 as too hard, kept easy (recommendation rec_...)`. Lines without these endings read as before (P2). When the feedback file folds old lines (`foldOld`, `feedback.mjs:281`), it keeps the latest answer of each kind per weekday and activity, as it keeps the latest picked time per weekday and hour, so a "from now on" answer never folds away (P3-R1). The rule sits beside `usualTimes` in `memory-agent/src/memory/usual-times.mjs`: for each weekday and activity, the latest length answer and the latest easy answer are in effect. A length answer keeps the length the person picked (D42); a length or easy answer covers that weekday's workout of the same activity at any time (D43); "Keep it easy" keeps the length (D44).
+18. `memoryDraft` (`entry.mjs:112`) returns one change per plan row: the new start (Part 1), the new end (at most the picked length, never longer than planned) and `easy`. `learned` lists every answer in effect with its line, so `plannerMemory` (`MemoryEngine.swift:170`) sends them to the harness (D18). `memoryForget` can forget one weekday and activity's length answer or easy answer.
+    - `AppModel+Learning`: at most two learned actions per workout (P3-A2): one for the slot, `learned-<item id>-<HHmm>-<minutes>`, a `move` when the start changed, else a `shrink`; and one `ease`, `learned-<item id>-easy`. `reconcileLearned` (`AppModel.swift:687`) keeps every wanted id for an item and removes the rest, instead of one per item. Each reason names its part: "Cut to 25 min: you said 45 min is usually too long." and "Kept easy: you said your Wednesday run is usually too hard."
+    - The "Put it back" and "Stop ..." rows (D9, D11) and Your data's list (`LearnedSection.swift`) cover the new answers: "Wednesday runs: 45 min is usually too long. Planned at 25 min." and "Wednesday runs: usually too hard. Kept easy."
+19. Harness (`workouts.py`): reads the same lines (beside `USUAL`, `:133`) and applies them as each session is built, before the taper, readiness, range and load rules, so those still work on the shorter or easier session. A session of that weekday and activity is at most the picked length. A kept-easy one has effort at most 4 and a tag ending "→ easy", so `intensity()` counts it eased (`:288`). `contract/fixtures/preferences.json` gains Part 3 cases run by the node tests and pytest (D4); its 10 timing cases stay as they are.
+20. "Not today" skips this one workout and changes no future plan. It asks nothing, and stores one "not today" tap (`Declined 1 run suggested for Thu 18:00 as not today (recommendation rec_...)`), which with uploads allowed stages `recommendation_declined` with reason `not_today`. The store never turns "not today" into a standing entry or `preference_learned` (`feedback.mjs`), so the second skip sends no false "learned" event (D46). Undo of a skip forgets its tap (D47).
+20a. `preference_learned` (D49): `memoryTap` (`entry.mjs:89`) stages it with `times_said: 1` at each stored "Usually" answer, a tap whose line carries the person's pick (", moved to", ", cut to", ", kept easy"), with uploads allowed, instead of at the second tap of one reason. A skip stages none.
+20d. Ratings offer "keep it easy" (D52): two of the person's own "Hard" ratings (by the person in Evergreen or Apple Fitness, `RatedBy.person`, at 7 or over, D33; never Apple's estimates, P3-R2) in a row on one weekday's workout of one activity, within 4 weeks, show one Today question card after the effort card (`TodayCard`, like `EffortCard.swift`): "Your last two Wednesday runs felt hard. Keep Wednesday runs easy from now on?" with Keep them easy and Not now. Keep them easy stores the same ", kept easy" answer as the sheet (D43, D44); Not now asks again only after two more "Hard" ratings; a workout already kept easy is never asked about. The card sits after the effort card (`TodayUrgency.offer`, `TodayCard.offer`, P3-R5); its answer line uses the latest rated workout's start hour (P3-R3). Not now is kept per persona and cleared on a demo's new day (P3-R6).
+20e. "Not today" on the reminder (D53): the reminder 30 minutes before each workout (`Notifier.scheduleReminders`, `Notifier.swift:53`) gets a category with one "Not today" action that doesn't open the app and takes the sheet's skip path (D45 to D47); Undo is on Today's card and the "Skipped" row. Its payload carries the plan item (`NotePayload.planItemId`, P3-R4). A skip that can't be saved is logged and the workout stays planned. The existing categories, and the reminders' text, timing and identifiers, are unchanged (P11, P18).
+20f. Two skips offer "leave them off" (D54): two stored skips that stood (D46, D47), for one weekday and activity within 4 weeks, show one Today question card: "You skipped your last two Thursday runs. Leave Thursday runs off from now on?" with Leave them off and Not now. Leave them off stores one answer line ending ", left off" (`Declined 1 run suggested for Thu 18:00 as not today, left off (recommendation rec_...)`); `memoryDraft` returns a `skip` for each matching row, recorded as a learned skip (`learned-<item id>-skip`). The workout shows as the muted "Skipped" row with "Put it back" for that week; the sheet has "Bring back Thursday runs"; Your data says "Thursday runs: left off." with Forget. Never a miss or a comeback. The harness drops a matching session, pinned by fixture cases (D4). Not now asks again only after two more skips. `preference_learned` fires at Leave them off (D49). The answer line uses the latest skipped workout's start hour (P3-R3).
+20g. "Not today" on the Watch (D55): the Watch's home screen (`app/EvergreenWatch/WatchHomeView.swift`) gets "Not today" under the next Evergreen workout. A new Watch answer keyed by the plan item, beside the run answers (`handleWatchAnswer`, `AppModel+Watch.swift:67`), takes the sheet's skip path (D45 to D47). `WatchState` gains the next Evergreen workout's plan item id as an optional field, so the widgets still read older states (P3-R7). The run answers and the Watch line are unchanged (P10).
+20h. Shorter's lengths show their own guess (D56): each Shorter row adds the phrase of `Intensity.guess` at that length ("25 min · likely easy"); with no guess, only the length. Words only (D8).
+20b. Docs: DESIGN.md (the sheet's new rows, the skipped workout, a Decisions Log row); `harness/INTEGRATION.md` (the new answer lines); `memory-agent/docs/PREFERENCE.md` and `PHONE.md` (the tap's endings, `memoryDraft`'s changes, forgetting); `memory-agent/docs/AMPLITUDE.md` (`preference_learned` at the first answer, `not_today` declines).
+20c. Tests: Part 3's regression contract (R-P3-7, D48): P4 (T4) and P13 to P17 preserved, I10 to I15 intended, each with a unit test at its owner; the PR carries a recorded simulator demo.
+
+**Part 3 as built (2026-12-12).** Where the build differs from the items above:
+- Your data says "Wednesday runs: usually too long. At most 25 min.", "Wednesday runs: usually too hard. Kept easy." and "Thursday runs: left off." The memory keeps the picked length but not the planned one, so the line doesn't name it. The row's reason still does ("Cut to 25 min: you said 45 min is usually too long.").
+- A learned move with no cut keeps Part 1's action id (`learned-<item id>-<HHmm>`); the minutes are added only with a cut. So a move someone put back before Part 3 stays put back.
+- `memoryDraft` returns the new answers under `answers` (`lengths`, `easy`, `off`) and the stood skips under `skips`; `learned` still holds only the usual times.
+- An ending goes only with its own reason ("cut to" with too long, "kept easy" with too hard, "left off" with not today); the store refuses any other pair.
+- The skips' 4-week window has no upper bound: a skip is stored with the real time, and a demo's clock can be earlier.
+- An offer also needs the plan to have that weekday's workout, so it never asks about something it can't change.
+- A return-to-running session and a brake swap can't be skipped (`PlanItem.canChange`), and a return session's reminder has no "Not today": a skip recorded on them would say "Skipped" while they stay on the plan. Found in the review before the pull request.
+- The Watch's "Not today" is only for the workout its line names, while that one is still ahead. On a day with two, it never skips the later one.
+- A Watch tap made while the phone is out of reach keeps saying "Will sync with your phone" until the phone's state shows it decided (`WatchState.awaits`). The earlier check knew only training-calendar runs, so any other update cleared the label.
+- The reminder's "Not today" waits for its stored answer, since the app may be in the background.
+- The person's own changes and the offers are in `AppModel+Change.swift`, `AppModel+Offers.swift`, `LearningOffer.swift` and `OfferCard.swift`. Their tests are in `ChangeWorkoutTests.swift`, a new file rather than additions to `LearningTests`.
+- The demo controls gain two beats: "What Evergreen noticed" shows both offer cards, and "Not today, from the reminder" sends the reminder for Sam's noon walk right away.
+- The "Kept it easy" card names its workout ("Sunday 6:00 PM, 45 min"), since an easy one changes neither its time nor its length.
+- Today's card for the person's own shorter workout compares the lengths ("Sun 8:30 AM · 90 min → 45 min"), since its time doesn't change.
+
+**Where the old Part 3 text conflicted with D10 or Part 2.**
+
+| # | Old text | Conflicts with | Now |
+| --- | --- | --- | --- |
+| K1 | 18: "for a standing 'too long' or 'too hard'" | D10: one answer is enough. Nothing on the phone or in the harness reads standing entries (`usual-times.mjs`, `workouts.py:133`) | One "Usually" answer is in effect (17) |
+| K2 | 18: "at most 80% of the minutes it had when declined, never under 20 minutes" | D10: the answer teaches what the person picked. The 80% rule is the kind of fixed step S1 found ignoring the person's choice | The picked length is the cap (17, D42) |
+| K3 | 17: "a tap can carry the planned minutes ('Declined 1 45-minute run ...')" | D10's line form puts the person's pick after the reason. "45-minute run" fails `parseTap` (`facts.mjs:390`), the stored-line parser and the harness's `USUAL` regex, which all expect "Declined 1 <activity> suggested for" | ", cut to 30 min" and ", kept easy" after the reason (17) |
+| K4 | 19: "the same standing entries shorten the preview's matching sessions" | D10, and Part 2's built route: the harness reads answer lines sent as facts (D18, `MemoryEngine.swift:170`), not standing entries | The harness reads the new lines (19) |
+| K5 | 18: "'Too hard' also marks it easy" | Part 2: "easy" now means the guess's `eased` (D17). A plan item has no effort field. The phone's signal is `isKeptEasy` (`AppModel+Intensity.swift:20`) and the harness's is a tag ending "→ easy" (`workouts.py:288`) | An `ease` action feeds `isKeptEasy`; the harness adds the tag (15, 16, 19) |
+| K6 | 16: `ease(_:)` recorded as `shrink`, told apart by its reason text (finding 9) | Part 2's P2-A1: the eased signal must not be read from a reason's words | A separate `ease` kind (15) |
+| K7 | 18: "'Too hard' also marks it easy" and cuts it to 80% | Part 2 keeps length and intensity apart on the row ("45 min · likely hard"). Shorter changes one and Easier the other | Easier keeps the length (D44) |
+| K8 | 15: a skip "can be undone" | Built code: `actionUrgency` drops an action whose item is not in `plan` (`AppModel+Today.swift:51`), so a skip's Undo card never shows | Matched by its `before` slot, and a muted "Skipped" row with "Put it back" (16, D45) |
+| K9 | 20: "'Not today' is stored" | Rules: "An answer is stored only on 'Yes, usually'". Two "not today" taps would also make a standing entry and send `preference_learned` with `times_said: 2` (`entry.mjs:89`) though nothing was learned | Stored, never promoted (20, D46) |
+| K10 | The loop diagram: "2 of the same reason → standing entry", "Make it shorter" in Part 2's sheet | D10; Part 2 is built without Part 3's rows | Redrawn below |
+| K11 | NOT in scope: "Learning the exact time or length the person chose (it needs a new fact kind)" | D10 learned the picked time with an ending on the tap line, no new fact kind | Removed; Part 3 does the same for length |
+| K12 | Tests: "two 'Usually' answers change the plan item", "the length cut stops once the usual is short enough" | D10 | Rewritten in Tests |
+| K13 | 15: `Contract.swift:70`, fold at `AppModel.swift:183` | Lines moved with Parts 1 and 2 | `Contract.swift:74`, `AppModel.swift:200` |
+| K14 | Change 16's sheet had no intensity sentence | Part 2 put the sentence and its cue under the header (built) | Easier's row repeats the easy cue (Design) |
 
 ## Design
 
@@ -174,7 +230,43 @@ Got it. From now on, Wednesday workouts planned around 7:00 AM start at 8:00 AM.
 - The confirmation says what will change, because the next matching workout can be a week away (second opinion S12).
 - A failed save: muted "Couldn't save that." with "Try again", the planner preview's pattern.
 - The rows' header reads "tap one to change it". The VoiceOver hint is "Changes this workout".
-- Part 3 adds the Shorter, Easier and Skip rows. Part 2 adds the intensity sentence under the header.
+- Part 2 added the intensity sentence under the header (built).
+
+Part 3 adds three groups after "Another time" (rewritten 2026-12-10, settled by D42 to D46):
+
+```
+Wednesday's run · 7:00 AM · 45 min
+Likely hard, like your last 6 runs of about this length. You could say only a few words at a time.
+----------------------------------------------
+Another time
+  ...
+Shorter
+  35 min · likely moderate      (each with its own guess, D56)
+  25 min · likely easy
+Easier
+  Keep it easy
+  You could talk in full sentences.
+Not today
+  Skip this one
+  Nothing is booked in its place.
+
+  after a shorter length or "Keep it easy", the same question:
+
+Is 45 min usually too long for your Wednesday run?      |  Is your Wednesday run usually too hard?
+[ Yes, usually ]   [ Just this once ]
+
+  and after "Yes, usually":
+
+Got it. From now on, Wednesday runs are at most 25 min. |  Got it. From now on, Wednesday runs are kept easy.
+[ Done ]
+```
+
+- "Shorter" offers about three quarters and about half of the planned length, in 5-minute steps, at least 15 minutes, and only lengths under the planned one. With none, there is no Shorter group.
+- "Keep it easy" is hidden on a workout already kept easy. Its second line is the easy talk test from Part 2 (D26).
+- "Skip this one" asks nothing and closes the sheet; Today's card says "Skipped" with Undo. The workout stays on the list as a muted row with "Skipped" in place of "Next time" (no strikethrough, never red), and tapping it opens the sheet with only "Put it back" (D45).
+- A learned change gets the Part 1 rows: "Put it back to 45 min" or "Put it back" and "Stop cutting Wednesday runs" or "Stop keeping Wednesday runs easy". A workout with a learned time and length gets one "Put it back" for both.
+- The row badge: "Moved" when the start changed; otherwise the existing "Changed" (DESIGN.md's badge list). No new badge.
+- Still no accent and no General Sans in the sheet; all rows at least 44pt; ghost buttons stack at accessibility sizes.
 
 ### A learned change (D6, changed by D11)
 
@@ -208,7 +300,18 @@ Part 1's pull request updates DESIGN.md with the change sheet as a component and
 - A workout the person or the calendar rule already moved is left alone.
 - The answer's id comes from the workout and the picked time, so a later move of the same workout is its own answer.
 - Forget removes the answers for that weekday and hour, and the plan goes back.
-- The store still counts two declines with one reason as a standing entry. Part 1 does not read standing entries.
+- The store still counts two declines with one reason as a standing entry. Nothing reads standing entries, in Part 1 or Part 3.
+
+Part 3 (rewritten 2026-12-10, settled by D42 to D46):
+
+- After a shorter length or "Keep it easy" the question is always asked; there is no minimum, unlike the 30-minute rule for moves. A skip asks nothing.
+- One answer is enough. For each weekday and activity, the latest length answer and the latest easy answer are in effect. They can apply to the same workout as a usual time.
+- A workout of that activity on that weekday is at most the picked length. It is never made longer, and one already at or under the length is left alone, so it cannot keep shrinking.
+- A kept-easy answer makes the workout count as eased (D17); its length does not change.
+- Like Part 1, only plan workouts still ahead are changed, and a workout the person or the calendar rule already changed is left alone.
+- A skip removes that one workout. It is never a miss, never books a comeback, and can be undone until the workout would have started, from Today's card or its muted "Skipped" row (D45).
+- A skip stores one "not today" tap without asking: the one exception to "stored only on 'Yes, usually'". "Not today" never becomes a standing entry or `preference_learned` (D46).
+- Forget removes that weekday and activity's answers of that kind, and the plan goes back.
 
 ## Privacy
 
@@ -216,17 +319,17 @@ Taps and preferences stay in the phone's memory folder. With uploads allowed, th
 
 ## Tests (expanded in the review's test section)
 
-- memory-agent: `memoryDraft` through the bundle equals the modules called directly; a failure returns `{ ok: false }`; the activity mapping; a tap with and without minutes; the length cut stops once the usual is short enough.
-- app: two "Usually" answers change the plan item and its reason; "Just this once" stores nothing; Forget puts the plan back; the request carries memory only with uploads allowed; the calendar is written once with the learned time; Undo on a learned change puts that workout back and it stays back after the next sync; a skipped workout is not a miss; the intensity fixture.
-- harness: standing entries shift and shorten matching sessions; no entry, no change; the audit record has no memory; the intensity fixture; sessions carry `intensity`.
+- memory-agent: `memoryDraft` through the bundle equals the modules called directly; a failure returns `{ ok: false }`; the activity mapping; a tap with and without a picked length or "kept easy"; a workout already at or under the picked length is left alone (Part 3).
+- app: one "Usually" answer changes the plan item and its reason (D10); "Just this once" stores nothing; Forget puts the plan back; the request carries memory only with uploads allowed; the calendar is written once with the learned time; Undo on a learned change puts that workout back and it stays back after the next sync; a skipped workout is not a miss; the intensity fixture.
+- harness: answer lines shift (Part 1), shorten and ease (Part 3) matching sessions; no answer, no change; the audit record has no memory; the intensity fixture; sessions carry `intensity`.
 
 ## NOT in scope
 
 - An outcomes report over `guardrail_events` (step 2).
 - Prompt versions and an eval set for model-written reasons (step 3).
-- Tuning thresholds, the intensity rule or the 80% cut from outcomes (step 4).
+- Tuning thresholds or the intensity rule from outcomes (step 4).
 - Recording "accepted" when a planned workout is completed: it feeds the outcomes report, not this loop.
-- Learning the exact time or length the person chose (it needs a new fact kind in the memory store).
+- Learning from a single skip: one "not today" changes no future plan; only the answer to the two-skip question does (D54).
 - A heart-rate estimate relative to the person's own range: changing `effort` also changes training load and the range flags, so it needs its own change with a backtest.
 
 ---
@@ -453,11 +556,11 @@ Synthesized from this review's findings. Each task derives from a specific findi
   - Surfaced by: Architecture — finding 3 (`feedback.mjs:300`)
   - Files: `app/Evergreen/Model/AppModel+Learning.swift`, `app/Evergreen/Views/Today/PlanRow.swift`
   - Verify: an iOS test with a store that refuses the write
-- [ ] **T4 (Part 1's share is done: P1, P3 and P5; P4 and I1 belong to Parts 3 and 2) (P1, human: ~1d / CC: ~30min)** — tests — Write the regression tests P1 to P5 and I1
+- [x] **T4 (Part 1's share is done: P1, P3 and P5; P4 and I1 belong to Parts 3 and 2) (P1, human: ~1d / CC: ~30min)** — tests — Write the regression tests P1 to P5 and I1
   - Surfaced by: Test review — R2, D5
   - Files: `app/EvergreenTests/`, `memory-agent/tests/store-feedback.test.mjs`, `harness/tests/test_workouts.py`
   - Verify: the three suites
-- [ ] **T5 (P2, human: ~1h / CC: ~5min)** — app contract — Add `skip` in Swift only
+- [x] **T5 (P2, human: ~1h / CC: ~5min; carried into Part 3's T31 with `ease`)** — app contract — Add `skip` in Swift only
   - Surfaced by: Scope challenge — finding 4
   - Files: `app/Evergreen/Contract/Contract.swift`, `app/Evergreen/Model/AppModel.swift`
   - Verify: P4's test
@@ -482,7 +585,7 @@ Synthesized from this review's findings. Each task derives from a specific findi
   - Surfaced by: Code quality — finding 8
   - Files: `memory-agent/src/phone/entry.mjs`
   - Verify: `node --test`
-- [ ] **T9 (P3, human: ~30min / CC: ~5min)** — website — Check the privacy policy's analytics wording covers the two new events
+- [x] **T9 (P3, human: ~30min / CC: ~5min)** — website — Check the privacy policy's analytics wording covers the two new events
   - Surfaced by: Architecture — finding 7
   - Files: `website/privacy.html`
   - Verify: read the analytics paragraph
@@ -2109,19 +2212,1442 @@ T13 to T25 and T28, T29 carry forward unchanged. Changed and new:
 - Parallelization: the first review's four lanes, with the additions in lanes B (views), C (requests) and D (rating); `AppModel.swift` still sequential.
 - Lake Score: 1/3 (D38 picked a 10/10 option; D39 picked 9/10 and D37 is unscored; D16 and D19 from earlier are not counted again).
 
+# Part 3 eng review record (2026-12-10)
+
+Target: "Part 3: too long, too hard, not today" above, as rewritten on 2026-12-10 against `main` at `ddd11be` (scope gate B, a named plan). Report file: this document. Branch `claude/upbeat-clarke-3b124c`. Parts 1 and 2 are merged (#54, #55).
+
+## Part 3 scope challenge
+
+- What already exists: the person's own action (`move(_:to:)`, `AppModel.swift:446`); the answer line's ending for a picked time (`facts.mjs:168`, `, moved to ${picked}`); the usual-time rule (`usual-times.mjs`) with its harness copy (`workouts.py:133` to `:165`) pinned by `contract/fixtures/preferences.json` (10 cases); Part 2's eased signal (`isKeptEasy`, `AppModel+Intensity.swift:20`; the harness's `→ easy` tag, `workouts.py:288`); the sheet's question, confirmation and failure states (`ChangeWorkoutSheet.swift`); Your data's Forget rows (`LearnedSection.swift`); the `shrink` kind and its fold (`AppModel.swift:210`).
+- Minimum change: extend those pieces. The only new things are two Swift action kinds (`skip`, `ease`) and two endings on the answer line.
+- Complexity [estimated]: about 20 code files (13 app, 5 memory-agent, `workouts.py`, `preferences.json`) and 4 docs, 0 new types. Over the gate (8 files).
+- Search check: no new architectural pattern; not needed. TODOS.md: nothing blocks Part 3. Distribution: no new artifact.
+- Prior learnings applied: `planner-text-omits-feedback-lines` (9/10, 2026-12-09), `booked-week-is-on-phone` (9/10, 2026-12-08), `week-count-ignores-external-runs` (9/10, 2026-11-23).
+- Not used: a Part 2 CEO plan found from branch `learning-loop-part2`; its decisions are in this document and Part 3 had no CEO review.
+- Scope record: feature answers: none proposed (no cuts; D1 asked for all three reasons and D4 already approved the harness copy); structure: A, Original arrangement (D41, 2026-12-11); accepted scope: changes 15 to 20c as rewritten 2026-12-10, about 20 code files [estimated] and 4 docs, 0 new types; pending remedies: R-P3-1, R-P3-2, R-P3-3, R-P3-4, R-P3-5.
+- Scope Challenge result: scope accepted as-is. Pending remedies resolved: R-P3-1 by D42, R-P3-2 by D43, R-P3-3 by D44, R-P3-4 by D45, R-P3-5 by D46 (against the recommendation: skips are stored, never promoted).
+
+## Part 3 reality rows
+
+| Premise | Claim | Receipt | Verdict |
+| --- | --- | --- | --- |
+| 1 | The action kinds have no `skip` or `ease` | `Contract.swift:74` | true |
+| 2 | The fold replaces the slot for `move` and `shrink` | `AppModel.swift:210` | true |
+| 3 | The comeback rule reads only the snapshot's plan, which is `plan` | `StandInAgent+Comeback.swift:14`, `AppModel.swift:330` | true |
+| 4 | An action's card needs its item in `plan` | `AppModel+Today.swift:51` | true |
+| 5 | The phone's eased signal is the plan's focus and load | `AppModel+Intensity.swift:20` | true |
+| 6 | The row's reason prefers only a learned move | `TrainingInsights.swift:90` | true |
+| 7 | The answer line ends ", moved to HH:MM" | `facts.mjs:168`, `parseTap` `:390` | true |
+| 8 | The harness's regex needs "moved to" | `workouts.py:133` | true |
+| 9 | The harness's eased signal is a "→ easy" or break-in tag | `workouts.py:288` | true |
+| 10 | Two taps of one reason stage `preference_learned` with `times_said: 2` | `entry.mjs:89` | true |
+| 11 | The planner request carries each answer's line as a fact | `MemoryEngine.swift:170` | true |
+| 12 | The preferences fixture has 10 cases | `contract/fixtures/preferences.json` | true [measured] |
+| 13 | A real person's planned length is at least 15 min | `HistoryPlan.swift:36` | true |
+| 14 | The week's total counts `plan` | `AppModel+Guardrail.swift:233` | true |
+| 15 | One learned action per workout | `AppModel.swift:687` | true |
+| 16 | One workout per weekday in the real and demo plans | `HistoryPlan.swift:63`, `PinnedPlan.swift:23` | true |
+| 17 | Nothing in the harness reads action kinds | no `bookComeback`, `shrink` or `/tick` under `harness/` | true |
+
+- REALITY: premise-table pass 17 premises with receipts; unverified=0 `app/Evergreen/Contract/Contract.swift:74`
+- REALITY: already-done pass nothing on `origin/main` implements skip, shorter or easier; the latest learning work is #55 `memory-agent/src/phone/entry.mjs:112`
+- REALITY: surface-check pass `memoryDraft`, `memoryTap`, `memoryForget` and `memory-agent/scripts/build-phone.mjs` exist; no new HTTP route `memory-agent/src/phone/entry.mjs:112`
+- REALITY: binding-decisions finding D4 (the harness copy of the length cut) and D10 (one answer, the person's pick) bind; the old Part 3 text broke D10 in K1 to K4, K9 and K11, now rewritten `docs/designs/evergreen-learning-loop.md:19`
+- REALITY: numbers pass the 15-minute floor [measured: `app/Evergreen/Model/HistoryPlan.swift:36`], effort cap 4 [measured: `harness/harness/recommend/workouts.py:236`], 10 fixture cases [measured], ¾ and ½ lengths [estimated, proposal], file counts [estimated] `app/Evergreen/Model/HistoryPlan.swift:36`
+- REALITY: deferred-asks pass no linked issue; D1's too long, too hard and not today are all in Part 3 `docs/designs/evergreen-learning-loop.md:12`
+- REALITY: pr-count pass one pull request (D3); no `.gstack/ship-policy.json` `docs/designs/evergreen-learning-loop.md:14`
+
+## Part 3 findings
+
+- P3-F1 `[CRITICAL] (confidence: 9/10) app/Evergreen/Model/AppModel+Today.swift:51` — `guard let id = action.planItemId, let item = plan.first(where: { $0.id == id }), ... else { return nil }`: a skipped item is not in `plan`, so a skip's card, and with it the only Undo, never shows. Change 15 promised "can be undone". Remedy pending: R-P3-4.
+- P3-F2 `[CRITICAL] (confidence: 9/10) old change 18` against `memory-agent/src/memory/usual-times.mjs:1` — "A 'Usually' answer can carry the time the person moved the workout to ... One answer is enough." (D10). The old length rule is two answers and a fixed 80% cut. Remedy pending: R-P3-1 (what an answer teaches) and R-P3-2 (which workouts it covers).
+- P3-F3 `[CRITICAL] (confidence: 8/10) app/Evergreen/Model/AppModel+Intensity.swift:20` — `focus(for: item) == .easy && insights.keepsEasy`: no action can make a workout eased, and `PlanItem` has no effort field (`Contract.swift:36`). The harness counts only tags (`workouts.py:288`). "Too hard also marks it easy" needs a signal on both sides: the `ease` kind and the harness tag (changes 15, 19), work any answer to R-P3-3 needs. What Easier does to the length: pending R-P3-3.
+- P3-F4 `[CRITICAL] (confidence: 8/10) memory-agent/src/phone/entry.mjs:89` — `if (tap.promoted) events.push(buildEvent('preference_learned', ...{ reason: a.reason, times_said: 2 }...`: storing every skip as a "not today" tap would, at the second one, stage a `preference_learned` event though nothing was learned, and it breaks the rule "An answer is stored only on 'Yes, usually'". Remedy pending: R-P3-5.
+- P3-F5 `[INFORMATIONAL] (confidence: 9/10) memory-agent/src/store/facts.mjs:390` — the old line form "Declined 1 45-minute run" fails `parseTap`, the stored-line parser and `USUAL` (`workouts.py:133`). Correction, made in change 17 (K3).
+- P3-F6 `[INFORMATIONAL] (confidence: 8/10) app/Evergreen/Model/AppModel.swift:687` — `reconcileLearned` keeps one learned action per workout (`$0.actionId != want?.id`). A time answer and a length answer on one workout must be one action. Correction, made in change 18.
+- P3-F7 `[INFORMATIONAL] (confidence: 8/10) app/Evergreen/Model/TrainingInsights.swift:90` — `if let learned = learnedMove(for: item) { return learned.reason }`, then the plan's own reason, which for a long run reads "you usually go \(entry.minutes) min". A shortened long run would contradict its row. Correction, made in change 16.
+- P3-F8 `[INFORMATIONAL] (confidence: 8/10) app/Evergreen/Views/Today/PlanRow.swift:57` — `Badge(text: "Moved")` for any move or shrink: a shorter workout at the same time would say "Moved". Correction: "Changed" (DESIGN.md's badge list), in Design.
+- P3-F9 `[INFORMATIONAL] (confidence: 9/10) app/Evergreen/Model/AppModel+Guardrail.swift:233` — `var weekTotal: Int { plan.count + weekTrainingRuns.count }`: a skip lowers the week's total ("1 of 2 done"). An intended change for R-P3-6.
+- P3-F10 `[INFORMATIONAL] (confidence: 7/10) memory-agent/src/phone/entry.mjs:89` — pre-existing from Part 1: under D10 the first "Usually" answer already teaches, but `preference_learned` fires only at the second answer of a reason, across any days, with `times_said: 2`. A TODO choice at the end.
+
+## Part 3 decision ledger
+
+### R-P3-1: what a "too long" answer teaches
+Finding: P3-F2, CRITICAL, confidence 9/10, old change 18 against `memory-agent/src/memory/usual-times.mjs:1`, reviewer: eng review (Part 3).
+Plan baseline: the original change 18 (2026-12-07, never re-decided): "for a standing 'too long' or 'too hard' on a weekday/hour, the session is at most 80% of the minutes it had when declined, never under 20 minutes". D10 (approved 2026-12-08) made a "Usually" answer teach the time the person picked, one answer being enough. D4 (approved) keeps a harness copy of "the length cut (Part 3)" pinned by the fixture.
+Runtime evidence: no length rule exists on either side. The answer line keeps the person's pick (`facts.mjs:168`). The harness's own shortest session is 20 min (`workouts.py:36`); a real person's planned length is at least 15 min (`HistoryPlan.swift:36`).
+Comparison grid:
+
+| Choice | Current | A | B |
+| --- | --- | --- | --- |
+| R-P3-1 what a "too long" answer teaches | old change 18: 80% of the declined length, never under 20 min, after two answers | the length the person picked in the sheet becomes the cap | 80% of the length the workout had when declined, rounded to 5 min, never under 20 min |
+| What Shorter offers in the sheet | not built | two lengths, about ¾ and ½ of the planned length, in 5-minute steps, at least 15 min | one row, the 80% length |
+| The answer line's ending | none | ", cut to 25 min" (the pick) | ", cut to 35 min" (the 80% length) |
+| Keeps shrinking week after week | — | no: a fixed cap | no: a fixed cap |
+| Answers needed | two (old text) | one (D10, approved) | one (D10, approved) |
+| R-P3-2 which workouts an answer covers | pending | pending | pending |
+| R-P3-3 what Easier does | pending | pending | pending |
+| D4 harness copy and fixture | approved | unchanged | unchanged |
+
+Question D42:
+D42 — When someone shortens a workout and says it's usually too long, what should Evergreen learn?
+
+Project: Evergreen learning loop, Part 3 (docs/designs/evergreen-learning-loop.md, branch claude/upbeat-clarke-3b124c).
+
+ELI10: In Part 1 you decided (D10) that "Usually" teaches exactly the time the person picked, and one answer is enough. The old Part 3 text, written before that, said a "too long" answer cuts the workout to 80% of its length, never under 20 minutes. With the D10 approach, "Shorter" offers two lengths (for a 45-minute run, 35 and 25 minutes), and "Yes, usually" makes the picked one the most that workout will be from then on. With the 80% approach, "Shorter" is one fixed option (35 minutes) and that becomes the cap.
+
+Stakes: this decides what the sheet offers and what the memory keeps. Both stop shrinking after one cut, and both go to the harness through the shared fixture (D4).
+
+Recommendation: A because it is your D10 rule applied to length: the person says the length, and Evergreen does exactly that.
+
+Pros / cons:
+A) ✅ the person's own choice, like Part 1 ✅ two lengths to pick from ❌ one more row in the sheet
+B) ✅ one tap, one fixed rule ❌ ignores what the person would have picked, the problem D10 fixed for time
+
+Net: A keeps one rule for every "Usually" answer: what the person picked.
+
+Note: options differ in kind, not coverage — no completeness score.
+Header: Shorter
+Options:
+A) The length they pick (recommended)
+Shorter offers about three quarters and about half of the planned length (5-minute steps, at least 15 min). "Yes, usually" stores the pick (", cut to 25 min") and that weekday's workout is at most that long from then on; one already shorter is left alone. Human ~1 day / CC ~40 min with the fixture cases. Low risk.
+B) 80% of the length
+Shorter is one row at 80% of the planned length (5-minute steps, never under 20 min). "Yes, usually" stores that length and it becomes the cap. Human ~1 day / CC ~40 min. Low risk, but the person can't choose how much shorter.
+
+State: approved
+Actual answer: A) The length they pick (D42, 2026-12-11)
+Accepted scope: Shorter offers about three quarters and about half of the planned length (5-minute steps, at least 15 min, only lengths under the planned one). "Yes, usually" stores the pick as an ending on the answer line (", cut to 25 min"), one answer being enough (D10). A matching workout is at most that long from then on; one already at or under it is left alone, so it never keeps shrinking. The harness copy and the fixture cases follow (D4). Which workouts an answer covers stays pending (R-P3-2); Easier stays pending (R-P3-3).
+History: none
+
+
+### R-P3-2: which workouts a length or easy answer covers
+Finding: P3-F2 (its second half), CRITICAL, confidence 9/10, old change 18 ("on a weekday/hour") against `memory-agent/src/memory/usual-times.mjs:10`, reviewer: eng review (Part 3).
+Plan baseline: the original change 18: "a standing 'too long' or 'too hard' on a weekday/hour". Part 1 as built keys a time answer on the weekday and hour of the planned start (`slotKey(weekday, hour)`, `usual-times.mjs:10`).
+Runtime evidence: the harness places a session at the whole-hour median of the person's history (`workouts.py:180`, `"hour": round(st.median(...))`), the phone at 15-minute steps (`HistoryPlan.swift:38`), so their hours can differ (second opinion S6). A learned move changes the hour of a workout (Part 1). The phone's and the demo's plans have one workout per weekday (`HistoryPlan.swift:63`, `PinnedPlan.swift:23`).
+Comparison grid:
+
+| Choice | Current | A | B |
+| --- | --- | --- | --- |
+| R-P3-2 which workouts a length or easy answer covers | old change 18: that weekday and hour | that weekday's workout of the same activity, at any time | that weekday's workout starting in the same hour (Part 1's key) |
+| After a learned move to another hour | — | still covered | covered only because the app stores the hour from before the move |
+| The harness's preview shows it | — | whenever weekday and activity match | only when the harness puts the session in the same hour (S6: often not) |
+| The question and Your data | — | "Is 45 min usually too long for your Wednesday run?"; "Wednesday runs: 45 min is usually too long. Planned at 25 min." | "Is 45 min usually too long for your Wednesday 7 AM run?"; "Wednesdays around 7 AM: 45 min is usually too long. Planned at 25 min." |
+| Forget removes | — | that weekday and activity's answers of that kind | that weekday and hour's answers of that kind |
+| Time answers (Part 1) | weekday and hour | unchanged | unchanged |
+| R-P3-1 what a "too long" answer teaches | approved, A (D42) | unchanged | unchanged |
+| R-P3-3 what Easier does | pending | pending | pending |
+
+Question D43:
+D43 — When someone says their Wednesday run is usually too long (or too hard), which future workouts should that cover?
+
+Project: Evergreen learning loop, Part 3 (docs/designs/evergreen-learning-loop.md, branch claude/upbeat-clarke-3b124c).
+
+ELI10: In Part 1 a time answer is tied to the weekday and the hour ("7 AM on Wednesdays is too early"), because the hour is what the person complained about. A length or effort answer is about the workout itself: "my Wednesday run is too long." It can be tied to the Wednesday run at any time of day, or only to a Wednesday run starting at that same hour. The hour matters more than it looks: Part 1 can move that run to 8:30, and the harness's preview often places it at a different hour from the phone.
+
+Stakes: with the hour, the answer can quietly miss its workout: after a learned move, and in the harness's preview. Without it, it covers that weekday's run wherever it sits; each day has one planned workout, so it can't reach a different one.
+
+Recommendation: A because the person's words are about the run, not the hour, and only A shows the change in the harness's preview reliably.
+
+Pros / cons:
+A) ✅ follows the workout wherever it moves ✅ the preview shows it ✅ plainer wording ❌ a second key next to Part 1's weekday and hour
+B) ✅ the same key as Part 1 ❌ misses the workout when its hour differs, as it often does in the preview
+
+Net: A makes the answer stick to the workout the person meant.
+
+Note: options differ in kind, not coverage — no completeness score.
+Header: Which runs
+Options:
+A) Weekday and activity (recommended)
+A length or easy answer covers that weekday's workout of the same activity at any time, on the phone and in the harness's preview. The question and Your data name it that way ("your Wednesday run", "Wednesday runs"); Forget removes that weekday and activity's answers of that kind. Part 1's time answers keep their weekday and hour. Human ~2h / CC ~10 min more in the fixture. Low risk.
+B) Weekday and hour
+A length or easy answer covers that weekday's workout starting in the same hour, as time answers do; the app stores the hour from before any learned move. The question and Your data name the hour; Forget removes that weekday and hour's answers of that kind. Human ~2h / CC ~10 min. Low risk, but the preview often misses it.
+
+State: approved
+Actual answer: A) Weekday and activity (D43, 2026-12-11)
+Accepted scope: a length or easy answer covers that weekday's workout of the same activity at any time, on the phone and in the harness's preview. The question and Your data name it that way ("Is 45 min usually too long for your Wednesday run?", "Wednesday runs: 45 min is usually too long. Planned at 25 min."); Forget removes that weekday and activity's answers of that kind. Part 1's time answers keep their weekday and hour. The fixture gains the cases (D4). What Easier does stays pending (R-P3-3).
+History: none
+
+
+### R-P3-3: what "Keep it easy" does
+Finding: P3-F3, CRITICAL, confidence 8/10, `app/Evergreen/Model/AppModel+Intensity.swift:20`, reviewer: eng review (Part 3).
+Plan baseline: the original changes 16 and 18 (2026-12-07): `ease(_:)` recorded as a `shrink`, and "too hard" cuts the session to 80% and "also marks it easy". Part 2 (approved): an eased session's row reads "usually hard, kept easy" (D17) and the sheet's sentence gives the easy talk test (D26).
+Runtime evidence: the harness's own easing cuts and caps: `s["minutes"] = max(MIN_SESSION, round(s["minutes"] * 0.8))`, `s["effort"] = min(s["effort"], 4.0)` (`workouts.py:235`, `:236`). The phone's own "kept easy" keeps the length: "Your usual \(day) \(noun), kept easy: your load is up ..." (`HistoryPlan.swift:114`). `isKeptEasy` reads only the plan's focus and load (`AppModel+Intensity.swift:20`). With D42 and D43, Shorter already sets the length for that weekday's workout.
+Comparison grid:
+
+| Choice | Current | A | B |
+| --- | --- | --- | --- |
+| R-P3-3 what "Keep it easy" does | old text: 80% of the length, and easy | keeps the length; the workout counts as kept easy | 80% of the length (5-minute steps, at least 15 min), and kept easy |
+| The row after it | — | "Run · 45 min · usually hard, kept easy" | "Run · 35 min · usually hard, kept easy" |
+| A "too hard" answer's line ending | — | ", kept easy" | ", kept easy, cut to 35 min" |
+| The harness for a kept-easy session | — | effort at most 4 and a "→ easy" tag, same length | effort at most 4, a "→ easy" tag and 80% of the minutes, as its readiness easing |
+| Matches | — | the phone's own "kept easy" (`HistoryPlan.swift:114`) | the harness's readiness easing (`workouts.py:235`) |
+| Overlap with Shorter | — | none: Shorter sets the length, Keep it easy the effort | both shorten; an Easier after a Shorter shortens again |
+| Hidden when already kept easy | — | yes | yes |
+| R-P3-1 what a "too long" answer teaches | approved, A (D42) | unchanged | unchanged |
+| R-P3-2 which workouts | approved, A (D43) | unchanged | unchanged |
+
+Question D44:
+D44 — When someone taps "Keep it easy" on a workout (or says it's usually too hard), should it also get shorter?
+
+Project: Evergreen learning loop, Part 3 (docs/designs/evergreen-learning-loop.md, branch claude/upbeat-clarke-3b124c).
+
+ELI10: Each plan row shows two things you can now change: how long ("45 min") and how hard ("likely hard"). Shorter changes the length to what the person picks (D42). "Keep it easy" can change only how hard: the row then reads "usually hard, kept easy" and the sheet says "You could talk in full sentences". Or it can also cut the length to 80%, the way the harness eases a session after a poor night. The old text did the second.
+
+Stakes: with a cut, Easier and Shorter overlap, and someone who wants an easy 45 minutes can't get it. Without a cut, a person who finds it too hard and too long taps both.
+
+Recommendation: A because it keeps one control per thing on the row, matches the phone's own "kept easy" (which never changes the length), and leaves length to the answer the person already picks.
+
+Pros / cons:
+A) ✅ one change per control ✅ the same as the phone's own "kept easy" ✅ an easy 45 minutes is possible ❌ the harness's readiness easing does cut, so the two easings differ
+B) ✅ the same as the harness's readiness easing ❌ overlaps with Shorter ❌ the person can't keep the length
+
+Net: A keeps "how long" and "how hard" as two separate answers.
+
+Note: options differ in kind, not coverage — no completeness score.
+Header: Easier
+Options:
+A) Same length, kept easy (recommended)
+"Keep it easy" marks the workout kept easy and keeps its length: the row reads "usually hard, kept easy", the sheet gives the easy talk test. "Yes, usually" stores ", kept easy"; the harness gives that session effort at most 4 and a "→ easy" tag, same length. Human ~1 day / CC ~40 min with the fixture cases. Low risk.
+B) 80% and kept easy
+"Keep it easy" also cuts the workout to 80% (5-minute steps, at least 15 min), like the harness's readiness easing. "Yes, usually" stores ", kept easy, cut to 35 min"; the harness also cuts that session to 80%. Human ~1 day / CC ~45 min. Low risk, but it overlaps with Shorter.
+
+State: approved
+Actual answer: A) Same length, kept easy (D44, 2026-12-11)
+Accepted scope: "Keep it easy" records an `ease` action that keeps the workout's length; `isKeptEasy` counts it, so the row reads "usually hard, kept easy" and the sheet gives the easy talk test (D17, D26). The row is hidden on a workout already kept easy. "Yes, usually" stores ", kept easy" for that weekday and activity (D43). The harness gives a matching session effort at most 4 and a tag ending "→ easy", same length, pinned by fixture cases (D4).
+History: none
+
+
+### R-P3-4: where a skipped workout shows, and how it is undone
+Finding: P3-F1, CRITICAL, confidence 9/10, `app/Evergreen/Model/AppModel+Today.swift:51`, reviewer: eng review (Part 3).
+Plan baseline: the original change 15 (2026-12-07): "A skipped plan item leaves the plan and the calendar, can be undone, and never counts as a miss or books a comeback." Nothing says where the Undo is.
+Runtime evidence: an action is a card only while its item is in `plan` (`guard let id = action.planItemId, let item = plan.first(where: { $0.id == id })`, `AppModel+Today.swift:51`), and only the newest action gets a card (`latestAction`, `AppModel.swift:237`). Today's list shows `model.plan` (`TodayPlanSection.swift:32`). A missed workout stays as a muted row with "Next time" (`PlanRow.swift:112`); a moved one stays as a row that opens the sheet again.
+Comparison grid:
+
+| Choice | Current | A | B |
+| --- | --- | --- | --- |
+| R-P3-4 where a skipped workout shows | old change 15: leaves the plan and calendar, "can be undone", no place named | stays on Today's list and the week as a muted row, "Skipped" where "Next time" goes, no strikethrough; tapping it opens the sheet with only "Put it back"; Today's card also says "Skipped" with Undo | leaves Today's list; Today's card says "Skipped" with Undo |
+| Undo after a newer action takes the card | — | yes, from the row, until the workout would have started | no |
+| Card's Undo (the skip found by its `before` slot) | never shows (P3-F1) | until the workout would have started | until the workout would have started |
+| Calendar, notifications, Watch line, agent's plan | — | gone | gone |
+| The week's count ("1 of 2 done") | counts `plan` | drops by one (P3-F9) | drops by one (P3-F9) |
+| Files beyond the rest of Part 3 [estimated] | — | 2 (`TodayPlanSection.swift`, `PlanRow.swift`) | 0 |
+| R-P3-5 whether "not today" is stored | pending | pending | pending |
+| D42, D43, D44 | approved | unchanged | unchanged |
+
+Question D45:
+D45 — After someone skips a workout, where should it show, and how do they take the skip back?
+
+Project: Evergreen learning loop, Part 3 (docs/designs/evergreen-learning-loop.md, branch claude/upbeat-clarke-3b124c).
+
+ELI10: Skip takes the workout off the plan, the calendar, the notifications and the Watch, so it is never a miss and never books a comeback. The old text said a skip "can be undone", but in today's code the Undo card can't appear for a workout that's no longer on the plan, and only the newest change ever has a card. So a skip on Monday for Thursday would lose its Undo as soon as anything else happened. Either the skipped workout stays on Today's list as a quiet "Skipped" row you can tap to put back, or it disappears and Undo lives only on the card.
+
+Stakes: with B, a skip becomes permanent once a newer change replaces the card, and the person has no way to see what they skipped. With A, two more files change.
+
+Recommendation: A because a skip should be as easy to take back as a move, and a moved workout already stays on the list where it can be changed again.
+
+Pros / cons:
+A) ✅ always visible and reversible until it would have started ✅ the same pattern as moved and missed rows ❌ two more files and one more row style
+B) ✅ the smallest change ❌ Undo disappears once a newer change takes the card ❌ the skipped workout vanishes from view
+
+Net: A keeps a skip visible and reversible.
+
+Note: options differ in kind, not coverage — no completeness score.
+Header: Skipped row
+Options:
+A) Muted row and card (recommended)
+The skipped workout stays on Today's list and the week as a muted row with "Skipped" (no strikethrough, never red); tapping it opens the sheet with only "Put it back" until it would have started. Today's card says "Skipped" with Undo, found by its before slot. Off the calendar, notifications, Watch and the agent's plan. Human ~4h / CC ~20 min. Low risk.
+B) Card only
+The skipped workout leaves Today's list. Today's card says "Skipped" with Undo, found by its before slot, until the workout would have started or a newer change takes the card. Off the calendar, notifications, Watch and the agent's plan. Human ~2h / CC ~10 min. Low risk, but the Undo can disappear early.
+
+State: approved
+Actual answer: A) Muted row and card (D45, 2026-12-11)
+Accepted scope: a `skip` action takes the workout off `plan`, so off the calendar, the notifications, the Watch line and the agent's plan (never a miss, never a comeback). It stays on Today's list and the week as a muted row with "Skipped" in place of "Next time" (no strikethrough, never red); tapping it opens the sheet with only "Put it back" until it would have started. Today's card says "Skipped" with Undo, found by the action's `before` slot, until the workout would have started. The week's count drops by one. Adds `TodayPlanSection.swift` and `PlanRow.swift` to the files. Whether "not today" is stored stays pending (R-P3-5).
+History: none
+
+
+### R-P3-5: whether a skip is stored in the memory
+Finding: P3-F4, CRITICAL, confidence 8/10, `memory-agent/src/phone/entry.mjs:89`, reviewer: eng review (Part 3).
+Plan baseline: the original change 20 (2026-12-07): "'Not today' is stored and skips this one. It changes no future plan in step 1." Part 1's rule (built): "An answer is stored only on 'Yes, usually'."
+Runtime evidence: a stored tap stages, with uploads allowed (`sendsMemoryEvents`, `AppModel.swift:371`), `recommendation_declined` with its reason (`entry.mjs:88`), and the second tap of one reason promotes a standing entry and stages `preference_learned` with `times_said: 2` (`entry.mjs:89`). Standing entries live in the preferences file, which the planner text carries in full (`planner-text.mjs:28`) to the harness (D18). Nothing reads "not today" to change a plan.
+Comparison grid:
+
+| Choice | Current | A | B |
+| --- | --- | --- | --- |
+| R-P3-5 a skip in the memory | old change 20: stored as a "not today" tap, standing entries as for any reason | nothing stored; the skip is a recorded action on the phone only | a "not today" tap is stored, never promoted to a standing entry |
+| Amplitude, with uploads allowed | — | nothing new | `recommendation_declined` with reason `not_today` per skip |
+| `preference_learned` | would fire at the second skip | never for a skip | never for a skip |
+| The harness's memory | — | unchanged | each skip as a tap in the feedback file (sent only as a count, `planner-text.mjs:42`) |
+| Data for the outcomes report (step 2, not in scope) | — | none yet; skips are in the phone's action log | skips per weekday and hour |
+| Part 1's rule "stored only on 'Yes, usually'" | in effect | kept | an exception for skips |
+| D42 to D45 | approved | unchanged | unchanged |
+
+Question D46:
+D46 — When someone skips a workout ("not today"), should Evergreen's memory store it?
+
+Project: Evergreen learning loop, Part 3 (docs/designs/evergreen-learning-loop.md, branch claude/upbeat-clarke-3b124c).
+
+ELI10: A skip never changes a future plan; that's already settled. The old text still stored each skip in the memory as a "not today" answer. In today's memory code that does two more things: with uploads allowed, each one becomes an analytics event, and the second skip makes a "standing preference" that sends a "preference learned" event, even though nothing was learned. Part 1's rule is to store an answer only when the person says "Yes, usually".
+
+Stakes: storing skips would give a later outcomes report something to count, but it means analytics about when someone skipped, and it breaks Part 1's rule. Not storing keeps the skip on the phone, where Undo already needs it.
+
+Recommendation: A because nothing uses a stored skip yet, it keeps Part 1's rule, and it sends nothing new off the phone.
+
+Pros / cons:
+A) ✅ Part 1's rule holds ✅ nothing new leaves the phone ✅ no memory change ❌ no skip data for a later outcomes report
+B) ✅ the outcomes report could count skips ❌ an analytics event per skip ❌ an exception to Part 1's rule, and a store change so skips never promote
+
+Net: A stores only what changes a plan, which a skip does not.
+
+Note: options differ in kind, not coverage — no completeness score.
+Header: Store skip
+Options:
+A) Store nothing (recommended)
+A skip is a recorded action on the phone only: no tap, no analytics event, no standing entry. Part 1's rule (stored only on "Yes, usually") holds. Human ~0 / CC ~0 beyond the skip itself. Low risk.
+B) Store, never promote
+Each skip stores a "not today" tap and, with uploads allowed, stages recommendation_declined with reason not_today; the store never turns "not today" into a standing entry or preference_learned. Human ~3h / CC ~15 min with a store test. Low risk, but analytics now records skips.
+
+State: approved
+Actual answer: B) Store, never promote (D46, 2026-12-11; against the recommendation)
+Accepted scope: each skip stores one "not today" tap (`Declined 1 run suggested for Thu 18:00 as not today (recommendation rec_...)`) and, with uploads allowed, stages `recommendation_declined` with reason `not_today`. The store never turns "not today" into a standing entry or `preference_learned` (a change in `feedback.mjs`, with a store test). No question is asked and no future plan changes. Part 1's rule gains one exception: a skip is stored without "Yes, usually". What an Undo of the skip does to its stored tap is not covered by this answer (P3-A1, Section 1).
+History: none
+
+
+### R-P3-6: what Undo does to a stored skip
+Finding: P3-A1, INFORMATIONAL, confidence 8/10, `memory-agent/src/store/feedback.mjs:541`, reviewer: eng review (Part 3, Section 1).
+Plan baseline: D46 (approved): each skip stores one "not today" tap and, with uploads allowed, stages `recommendation_declined`. D45 (approved): a skip can be undone until the workout would have started. Neither says what Undo does to the tap.
+Runtime evidence: `forgetRecommendation(store, recId)` removes one tap and refuses that id afterwards (`feedback.mjs:541`); Part 1's answers already make a fresh id each time, so a later skip of the same workout is its own tap. The outbox can drop a whole day's pending events (`forgetDay`, `outbox.mjs:214`) but not one event, and the tick that follows a change flushes staged events within about a minute (`syncMemory`, `AppModel.swift:376`), so the skip's event is usually sent before any Undo.
+Comparison grid:
+
+| Choice | Current | A | B |
+| --- | --- | --- | --- |
+| R-P3-6 Undo of a skip and its tap | not specified | Undo forgets that skip's tap (`memoryForget` by its recommendation id) | the tap stays: the person did say "not today" once |
+| The memory after an undone skip | — | no "not today" tap for it | a "not today" tap for a workout that went ahead |
+| An event already staged or sent | — | stays; no retraction event (none exists for one event) | stays |
+| A later skip of the same workout | — | a new tap with a new id | a second tap |
+| A failed forget | — | the Undo still happens; the failure is logged in the memory category | — |
+| D45, D46 | approved | unchanged | unchanged |
+
+Question D47:
+D47 — When someone undoes a skip, should Evergreen also forget the "not today" it stored?
+
+Project: Evergreen learning loop, Part 3 (docs/designs/evergreen-learning-loop.md, branch claude/upbeat-clarke-3b124c).
+
+ELI10: Your D46 answer stores each skip as a "not today" answer in the memory. A skip can be undone until the workout starts (D45), often seconds later after a mis-tap. The memory can then either forget that one "not today", or keep it as something the person did say. Either way the analytics event has usually gone out already; the memory has no way to take back one event.
+
+Stakes: this decides whether the memory, and any later count of skips, includes skips the person took back. The plan is the same either way.
+
+Recommendation: A because an undone skip is usually a change of mind or a mis-tap, and the memory should keep what stood, not what was taken back.
+
+Pros / cons:
+A) ✅ the memory holds only skips that stood ✅ uses the existing forget ❌ the analytics event for it remains
+B) ✅ nothing more to build ❌ the memory counts skips that never happened
+
+Net: A keeps the memory's "not today" answers true.
+
+Note: options differ in kind, not coverage — no completeness score.
+Header: Undo skip
+Options:
+A) Forget it (recommended)
+Undo of a skip also forgets its "not today" tap by its recommendation id; a later skip of the same workout stores a new one. An event already staged or sent stays. A failed forget doesn't block the Undo and is logged. Human ~2h / CC ~10 min with a test. Low risk.
+B) Keep it
+Undo puts the workout back and the "not today" tap stays in the memory. Human ~0 / CC ~0. Low risk, but the memory keeps skips that were taken back.
+
+State: approved
+Actual answer: A) Forget it (D47, 2026-12-11)
+Accepted scope: Undo of a skip, from the card or the "Skipped" row, also forgets that skip's "not today" tap by its recommendation id (`memoryForget`, `forgetRecommendation`); a later skip of the same workout stores a new tap with a new id. An event already staged or sent stays. A failed forget doesn't block the Undo and is logged in the memory category. With a test.
+History: none
+
+
+### R-P3-7: Part 3's regression contract
+Finding: test review, CRITICAL, confidence 8/10, reviewer: eng review (Part 3, Section 3). Part 3 changes code that existing behavior depends on: the plan fold (`AppModel.swift:200`), the action card (`AppModel+Today.swift:51`), the eased signal (`AppModel+Intensity.swift:20`), `reconcileLearned` (`AppModel.swift:687`), the answer line and its parsers (`facts.mjs:164`, `:390`), the store's standing entries (`feedback.mjs`), `memoryDraft` (`entry.mjs:112`), the harness's session building (`workouts.py:198`) and the shared fixture.
+Plan baseline: D5 (approved) preserves P1 to P5 with I1 to I3; P4 ("a planned workout that wasn't skipped is still a miss ... and still books a comeback") was left to Part 3 (T4). D19 and D39 (approved) add P6 to P12 and I4 to I9; D21 pins P3 on the golden weeks. Nothing covers Part 3's other changes.
+Runtime evidence: `LearningTests` (15 cases, `LearningTests.swift:46` to `:267`), `preferences-fixture.test.mjs` (the 10 cases, `:12`), `test_workouts.py` (the fixture at `:127`, golden weeks at `:211`), `StandInAgentTests` (misses and comebacks, `:66`), `IntensityTests`, `IntensityContractTests` and `TodayCardTests` cover today's behavior; none asserts it against these changes.
+Comparison grid:
+
+| Choice | Current | A | B |
+| --- | --- | --- | --- |
+| R-P3-7 Part 3 contract | P4 open (T4); nothing else | P4 and P13 to P17 preserved, I10 to I15 intended, each with a unit test at its owner; the PR's recorded simulator demo shows the sheet, a skip and its Undo | the same, plus XCUITest flows for Shorter with "Yes, usually", Keep it easy, and Skip with Undo from the row |
+| D5, D19, D21, D39 contracts | approved | carried | carried |
+| D41 to D47 | approved | unchanged | unchanged |
+
+Preserve:
+- P4 (D5). A planned workout that wasn't skipped is still a miss when not done and still books a comeback. Assert: one skipped and one unskipped workout in the same week; only the unskipped one books a comeback (`StandInAgentTests`).
+- P13. Part 1's time answers behave as before. Assert: the 10 timing cases in `preferences.json` pass unchanged on both sides, and `LearningTests` stays green.
+- P14. With no length or easy answer, the plan, the calendar and the harness's preview are as today. Assert: the golden weeks (D19, D21) pass untouched; `withNothingLearnedThePlanIsUnchangedAndNothingIsRecorded` stays green.
+- P15. Lines written before Part 3 still read, and standing entries for the other four reasons still form. Assert: a feedback file with ", moved to" lines and lines with no ending gives the same index text and standing entries (extends P2).
+- P16. A workout with no `ease` action gets Part 2's guess and words exactly as before. Assert: the intensity fixture passes unchanged on both sides; `isKeptEasy` for a workout without an `ease` equals its Part 2 value.
+- P17. The slot defense's move and shrink, and their card words, are unchanged. Assert: the existing `defend-` cases in `StandInAgentTests` and `ActionCopy.lead` stay green.
+
+Intended changes:
+- I10. The change sheet gains Shorter (two lengths), Keep it easy and Not today, and the length and easy questions (D42 to D44).
+- I11. Answer lines can end ", cut to N min" or ", kept easy"; `memoryDraft`'s changes carry `end` and `easy`, matched by weekday and activity (D42, D43, D44).
+- I12. A skip takes the workout off the plan, the calendar, the notifications, the Watch and the agent's plan; it shows as a muted "Skipped" row with "Put it back"; the week's count drops by one (D45, P3-F9).
+- I13. Each skip stores a "not today" tap and, with uploads allowed, stages `recommendation_declined` with `not_today`; "not today" never becomes a standing entry or `preference_learned`; Undo forgets the tap (D46, D47).
+- I14. The harness caps a matching session at the picked length and gives a kept-easy one effort at most 4 and a "→ easy" tag, pinned by new fixture cases (D4, D42 to D44).
+- I15. An `ease` in effect makes `isKeptEasy` true: the row reads "usually hard, kept easy", the sheet gives the easy cue, the Watch line follows (D44).
+
+Question D48:
+D48 — What must stay the same when Part 3 ships, and how deeply should the new sheet flows be tested?
+
+Project: Evergreen learning loop, Part 3 (docs/designs/evergreen-learning-loop.md, branch claude/upbeat-clarke-3b124c).
+
+ELI10: Part 3 touches code people already rely on: how the week is built, Today's Undo card, Part 1's usual times, Part 2's "kept easy" word, the memory's answer lines and the harness's preview. Before building, we list what must not change (P4 and P13 to P17), what is meant to change (I10 to I15), and a test for each line. One choice is yours: test the sheet's new flows with fast unit tests at each owner, or also with slower UI tests that tap through the sheet like a person would.
+
+Stakes: without the list, a change to Part 1's times, Part 2's words or the comeback rule could ship unnoticed. UI tests catch tap and layout problems that unit tests miss, but they are slower and more brittle; the PR's recorded simulator demo already shows the flows on screen.
+
+Recommendation: A because every flow ends in one owner (`shorten`, `ease`, `skip`, `sayUsually`, `memoryDraft`) that unit tests cover fully, it matches your D39 choice for Part 2, and the recorded demo shows the screens.
+
+Pros / cons:
+A) ✅ the full contract with fast, stable tests ✅ the same depth as Part 2 (D39) ✅ the recorded demo covers the visible flows ❌ a tap or layout bug in the sheet is caught only on screen
+B) ✅ the same, plus taps through the real sheet ❌ slower, more brittle tests and about an hour more to build
+
+Net: A protects every promise with tests that stay green for the right reasons.
+
+Completeness: A 9/10 (every line unit-tested, flows shown in the demo), B 10/10 (every line tested, flows also driven by UI tests).
+Header: Regression
+Options:
+A) Approve, unit tests (recommended)
+Preserve P4 and P13 to P17, accept I10 to I15, each with a unit test at its owner, on top of D5, D19 and D39. The PR's recorded simulator demo shows Shorter with "Yes, usually", Keep it easy, a skip and its Undo. Human ~1 day / CC ~40 min. Low risk.
+B) Approve, add UI tests
+The same contract, plus XCUITest flows for Shorter with "Yes, usually", Keep it easy, and a skip undone from its row. Human ~2 days / CC ~1.5h. Low risk; a slower suite and more upkeep.
+
+State: approved
+Actual answer: A) Approve, unit tests (D48, 2026-12-11)
+Accepted scope: preserve P4 and P13 to P17 and accept I10 to I15, each with a unit test at its owner, on top of D5, D19 and D39 (with D21's P3). The PR's recorded simulator demo shows Shorter with "Yes, usually", Keep it easy, a skip and its Undo.
+History: none
+
+
+### R-P3-8: TODO, `preference_learned` at the first "Usually" answer
+Finding: P3-F10, INFORMATIONAL, confidence 7/10, `memory-agent/src/phone/entry.mjs:89`, reviewer: eng review (Part 3, TODO choices).
+Plan baseline: D10 (approved): one "Usually" answer is enough. Part 1 kept the store's standing entries ("Part 1 does not read standing entries"); D46 stops "not today" from promoting.
+Runtime evidence: `if (tap.promoted) events.push(buildEvent('preference_learned', ..., { reason: a.reason, times_said: 2 }, ...))` (`entry.mjs:89`): the event fires only at the second tap of one reason, on any weekdays, though the first answer already changes the plan. Nothing reads standing entries.
+Proposed TODO (TODOS.md, new section "Learning loop follow-ups"):
+
+    ### `preference_learned` at the first "Usually" answer
+    **What:** Stage `preference_learned` when a "Usually" answer is stored, with `times_said: 1`, instead of at the second tap of one reason.
+    **Why:** Since D10 one answer teaches, but the event fires only at the second answer of a reason across any weekdays (`memory-agent/src/phone/entry.mjs:89`), so analytics undercounts learned preferences and dates them late.
+    **Context:** The store still promotes two taps of one reason to a standing entry (`feedback.mjs`), which nothing reads since D10; Part 3 (D46) already stops "not today" from promoting. Start in `memoryTap` and `memory-agent/docs/AMPLITUDE.md`; check the privacy wording with task T9.
+    **Effort:** S
+    **Priority:** P3
+    **Depends on:** Part 3 (D46's change in `feedback.mjs`)
+
+Comparison grid:
+
+| Choice | Current | A | B | C |
+| --- | --- | --- | --- | --- |
+| R-P3-8 the `preference_learned` follow-up | not recorded | added to TODOS.md as P3 | not recorded | built in Part 3: the event fires at each stored "Usually" answer with `times_said: 1` |
+| What the event means in analytics | the second answer of a reason | unchanged until the TODO | unchanged | each preference learned, when learned |
+| D46, D47 | approved | unchanged | unchanged | unchanged |
+
+Question D49:
+D49 — Should the plan record a follow-up so the "preference learned" analytics event fires at the first "Usually" answer?
+
+Project: Evergreen learning loop, Part 3 (docs/designs/evergreen-learning-loop.md, branch claude/upbeat-clarke-3b124c).
+
+ELI10: Since your D10 answer, one "Yes, usually" already changes the plan. But the memory still sends its "preference learned" analytics event only when the same reason is given a second time, on any day, as the old two-answer rule did. So analytics shows fewer learned preferences than people actually taught, and later. Part 3 doesn't need this fixed; it's a note so it isn't forgotten.
+
+Stakes: no change to what people see. Only the analytics count is off until it's fixed. Fixing it now changes what an existing event means, in this pull request.
+
+Recommendation: A because Part 3 works without it, and changing what an analytics event means deserves its own small change with its doc.
+
+Pros / cons:
+A) ✅ recorded with where to start ✅ Part 3 stays as decided ❌ the count stays off until then
+B) ✅ nothing to track ❌ the undercount is easy to forget
+C) ✅ fixed now, in files Part 3 already changes ❌ widens Part 3 and changes an event's meaning mid-stream
+
+Net: A keeps Part 3 focused and leaves a clear starting point.
+
+Note: options differ in kind, not coverage — no completeness score.
+Header: TODO event
+Options:
+A) Add to TODOS.md (recommended)
+TODOS.md gets the item above as P3 in a new "Learning loop follow-ups" section. Part 3 is unchanged. Human ~5 min / CC ~2 min. No risk now.
+B) Skip
+No note. Part 3 is unchanged. No cost; the undercount stays undocumented outside this plan.
+C) Build it in Part 3
+memoryTap stages preference_learned at each stored "Usually" answer with times_said 1; AMPLITUDE.md and the store test change. Human ~2h / CC ~15 min. Low risk, but it widens this pull request.
+
+State: approved
+Actual answer: C) Build it in Part 3 (D49, 2026-12-11; against the recommendation)
+Accepted scope: in Part 3, `memoryTap` (`entry.mjs:89`) stages `preference_learned` with `times_said: 1` at each stored "Usually" answer, that is a tap whose line carries the person's pick (", moved to", ", cut to", ", kept easy"), with uploads allowed, instead of at the second tap of a reason. A skip's "not today" tap is not a "Usually" answer and stages none (D46). `memory-agent/docs/AMPLITUDE.md` and the store and phone-entry tests change. Nothing is added to TODOS.md.
+History: none
+
+
+Approval readiness: PASS. Checked the scope record (D41, A, Original arrangement) and R-P3-1 (D42, A), R-P3-2 (D43, A), R-P3-3 (D44, A), R-P3-4 (D45, A), R-P3-5 (D46, B), R-P3-6 (D47, A), R-P3-7 (D48, A), R-P3-8 (D49, C). D4, D5 (P4), D10, D17, D18, D19, D21, D26 and D39 carry forward. P3-F5 to P3-F9, P3-A2, P3-A3, P3-C1 and P3-C2 are corrections or work the approved answers need.
+
+## Part 3 architecture
+
+```
+ ChangeWorkoutSheet ──► AppModel.move / shorten / ease / skip ──► ActionRecord (user-…)
+   │ Shorter, Keep it easy                         │ skip: memoryTap "not today" (D46, never promoted; Undo forgets it, D47)
+   ▼                                               ▼
+ "Usually?" ─► MemoryEngine.tap ─► feedback line   plan fold: skip drops the item, ease keeps the slot
+   ", cut to 25 min" | ", kept easy" (D42, D44)     ├─► calendar, notifications, Watch, agent snapshot
+   ▼                                               └─► Today: card Undo (by before slot), muted "Skipped" row (D45)
+ refreshLearned ─► memoryDraft ─► { start, end, easy } per row (weekday+activity, D43)
+   ▼
+ ≤2 learned actions per workout (slot: move|shrink; ease) ─► isKeptEasy ─► row "usually hard, kept easy"
+ plannerMemory ─► answer lines as facts ─► harness: cap minutes, effort ≤4 + "→ easy" tag, before taper/load rules
+                                            pinned by contract/fixtures/preferences.json (D4)
+```
+
+- P3-A1 `[INFORMATIONAL] (confidence: 8/10) memory-agent/src/store/feedback.mjs:541` — D46 stores each skip, and nothing said what Undo does to it. Settled by D47.
+- P3-A2 `[CRITICAL] (confidence: 9/10) app/Evergreen/Model/AppModel.swift:687` — `$0.actionId != want?.id`: one learned action per workout. The first rewrite picked that action's kind by what changed (`move`, else `shrink`, else `ease`), so a workout both moved and kept easy would lose its ease: `isKeptEasy` reads the kind. Correction in change 18: at most two learned actions per workout, one for the slot and one `ease`; `reconcileLearned` keeps every wanted id. No new choice: D44 needs it.
+- P3-A3 `[INFORMATIONAL] (confidence: 8/10) memory-agent/src/phone/entry.mjs:55` — hand-synced list: with D43 the harness matches by activity, so it needs the memory's words for HealthKit types (`EVENT_ACTIVITY`) in Python too. The fixture pins it with cases for run, walk and both strength types, so a difference fails the tests. Work D43 and D4 need.
+- Design-twice: no new module or boundary. `memoryDraft`'s change gains `end` and `easy`, and `memoryForget` two kinds.
+- Red flags: information leakage avoided by the `ease` kind (K6); split ownership none (the memory owns answers, actions own changes); two ways to do one task: the person's and the slot defense's `shrink`, told apart by their id prefixes (`user-`, `defend-`) as today (`ActionCopy.swift:39`); hand-synced list P3-A3.
+- Security and privacy: new data leaving the phone, with uploads allowed only: `recommendation_declined` with reason `not_today` (D46), and the length and easy answer lines in the planner request (D18). Task T9 (check the privacy policy's analytics wording) is still open and now covers `not_today` too.
+- Production failure per new path: a length or easy answer fails to save (the sheet's "Couldn't save that." with Try again, Part 1); a skip's tap fails to save (the skip still happens; logged); its forget on Undo fails (the Undo still happens; logged); `memoryDraft` fails (the plan as it was); a line the harness can't read (ignored, and the fixture fails first).
+- Distribution: no new artifact.
+
+Dispositions: P3-A1 accepted (D47); P3-A2 and P3-A3 accepted as work D44, D43 and D4 need.
+
+## Part 3 code quality
+
+- P3-C1 `[INFORMATIONAL] (confidence: 8/10) app/Evergreen/Views/Today/ChangeWorkoutSheet.swift:17` — the sheet's phases carry a `UsualQuestion`, which only knows too early and too late (`AppModel+Learning.swift:7`). Give it a kind (time, length, easy) so one question type, one `sayUsually` and one set of phases serve all three. Shared-code check: one proven caller today (the time question, `ChangeWorkoutSheet.swift:98`), two proposed (length and easy, changes 16b and 17); a second type would copy the asking, saving, failed and confirmed states.
+- P3-C2 `[INFORMATIONAL] (confidence: 8/10) app/Evergreen/Model/HistoryPlan.swift:36` — the 15-minute floor is a literal there and Shorter needs the same floor. Name it once (`HistoryPlan.shortestMinutes`) and use it in both.
+- Prior learning applied: ghost-button-fixedsize-overflow (confidence 9/10, from 2026-11-26). The new question's buttons use the sheet's `buttons` helper, which stacks at accessibility sizes.
+- Prior learning applied: formatstyle-differs-on-ci (confidence 9/10, from 2026-11-28). Tests of the new questions and reasons compare words and minutes, not clock strings.
+
+Dispositions: P3-C1 and P3-C2 accepted as how the approved behavior is built; no choice.
+
+## Part 3 test review
+
+Frameworks: Swift Testing with the command in `app/README.md` (CLAUDE.md "Running tests"), `node --test` in `memory-agent/`, pytest in `harness/`.
+
+```
+CODE PATHS                                                   USER FLOWS
+[+] memory-agent facts.mjs: tap line endings                 [+] Change sheet (I10)
+  ├── [GAP] ", cut to N min" written and parsed back           ├── [GAP] Shorter: two lengths, none under 15, none ≥ planned
+  ├── [GAP] ", kept easy" written and parsed back              ├── [GAP] Shorter → "Yes, usually" → confirmation
+  ├── [★★ TESTED] ", moved to HH:MM" (P13)                      ├── [GAP] Keep it easy → question; hidden when already eased
+  └── [GAP] old lines without endings (P15)                    ├── [GAP] Just this once / closing stores nothing
+[+] feedback.mjs: "not today" never promoted (D46)             ├── [GAP] save fails: "Couldn't save that.", Try again
+  ├── [GAP] two skips: no standing entry, no preference_learned└── [GAP] accessibility sizes: answers stacked
+  └── [GAP] two "too long" answers still promote (P15)       [+] Skip (I12, I13)
+[+] usual-times.mjs: length and easy answers (D42-D44)         ├── [GAP] off plan, calendar, notifications, Watch
+  ├── [GAP] latest per weekday+activity wins                   ├── [GAP] muted "Skipped" row; Put it back from the sheet
+  ├── [GAP] at most the pick; already shorter left alone       ├── [GAP] card Undo found by before slot, until the start
+  ├── [GAP] another activity that day untouched                ├── [GAP] Undo forgets the tap (D47); forget fails: Undo stands
+  └── [GAP] time + length + easy on one row                    └── [GAP] week count drops by one
+[+] contract/fixtures/preferences.json                       [+] Learned changes on the row
+  ├── [★★★ TESTED] 10 timing cases, node + pytest (P13)          ├── [GAP] badge "Changed" / "Moved"; reason first (P3-F7)
+  └── [GAP] length, easy, activity-map cases (P3-A3)           ├── [GAP] Put it back, Stop cutting / keeping easy
+[+] AppModel shorten / ease / skip, fold, actionUrgency        └── [GAP] Your data lines and Forget for both kinds
+  ├── [GAP] skip drops the item; ease keeps the slot         [+] Intensity (I15)
+  └── [GAP] skipped ≠ miss, no comeback (P4) [CRITICAL]          ├── [GAP] eased row "usually hard, kept easy", easy cue
+[+] AppModel+Learning: ≤2 learned actions (P3-A2)              └── [★★★ TESTED] no ease: Part 2 unchanged (P16)
+  ├── [GAP] moved and kept easy: both in effect
+  └── [GAP] reconcile keeps both, removes stale ones
+[+] harness workouts.py
+  ├── [GAP] cap at the pick, before taper/load rules (I14)
+  ├── [GAP] kept easy: effort ≤ 4, "→ easy", intensity eased
+  └── [★★★ TESTED] golden weeks unchanged without answers (P14)
+
+COVERAGE: 4/30 paths tested (13%)  |  Code paths: 4/18  |  User flows: 0/12 (existing behavior only, as expected for a plan)
+QUALITY: ★★★:3 ★★:1  |  GAPS: 26 (0 E2E, 0 eval)
+```
+
+Legend: ★★★ behavior + edge + error  |  ★★ happy path  |  ★ smoke check
+[→E2E] = needs integration test  |  [→EVAL] = needs LLM eval
+
+Where the tests go (extending existing suites, no new test files): `store-feedback.test.mjs` and `facts-*.test.mjs` (the endings, old lines, "not today" never promoted); `preferences-fixture.test.mjs` with `preferences.json` and `test_workouts.py` (the new cases, both sides; the fixture's change comparison gains `easy` only where present, so the 10 timing cases stay byte-identical); `LearningTests` (shorten, ease, combined learned actions, Your data, Forget); `StandInAgentTests` (P4); `TodayCardTests` (the skip's card and row, the week count); `IntensityTests` (I15, P16); `MemoryEngineTests` (one `memoryDraft` case with an `end` and `easy` on the simulator).
+
+Value cards (critical paths):
+- Value: protects=a skipped workout never books a comeback while an unskipped one still does (P4); fails_when=the skip stays in the snapshot's plan or the fold drops the wrong item; why_new=StandInAgentTests covers misses with no skip; seam=none; no_claim=the harness's own tick (none exists)
+- Value: protects=a skip's Undo stays reachable until the workout would start (D45); fails_when=actionUrgency looks only in plan, or the row is not listed; why_new=TodayCardTests has no action whose item left the plan; seam=none; no_claim=tap targets on screen (covered by the recorded demo)
+- Value: protects=phone and harness cap the same session at the same length and ease it alike (D4, D43, D44); fails_when=either copy or its activity map changes; why_new=the fixture has timing cases only; seam=none; no_claim=the harness's model-written reasons (unchanged prompt)
+- Value: protects="not today" never becomes a standing entry or preference_learned (D46); fails_when=syncStanding counts not_today again; why_new=store tests promote every reason today; seam=none; no_claim=Amplitude delivery (outbox mocked)
+- Value: protects=a workout both moved and kept easy keeps both (P3-A2); fails_when=reconcileLearned keeps one learned action per workout; why_new=LearningTests has one kind of answer per test; seam=none; no_claim=none beyond protects
+
+LLM scope: the reasons prompt (`workouts.py:317`) is unchanged; the new tags read like the existing ones and `test_wording.py` checks every model-written reason. No eval needed.
+
+Tests made obsolete: none. The fixture test's change comparison widens to include `easy` where present.
+
+Regression contract: D5's P4 is carried here; P13 to P17 and I10 to I15 are approved in R-P3-7 (D48). Test plan artifact: the gstack project folder (`*-claude-upbeat-clarke-3b124c-eng-review-test-plan-20261211-192330.md`).
+
+## Part 3 performance
+
+No issues found. `memoryDraft` still runs once per tick over at most 7 rows and a few small files; the length and easy rule adds one lookup per row. `isKeptEasy` scans the applied actions (tens) once per row. The skipped rows are a filter over the same actions. The harness adds no queries.
+
+## Part 3 NOT in scope
+
+- Learning from a skip: a "not today" tap is stored (D46) but changes no future plan in step 1.
+- An outcomes report over the stored skips and ratings (step 2).
+- Retracting one analytics event when a skip is undone (D47): the outbox has no single-event retraction.
+- Teaching a longer length ("too short") or a harder session: D1's reasons are too long, too hard and not today.
+- XCUITest flows for the sheet (D48 chose unit tests and the recorded demo).
+- Asking "Usually?" after a skip.
+
+## Part 3 what already exists
+
+- The person's own action and its card (`move(_:to:)`, `AgentCard`): reused for shorten, ease and skip.
+- The answer line's ending, the usual-time rule and its harness copy pinned by `preferences.json`: extended with two endings and the length and easy rule, not rebuilt.
+- Part 2's eased signal (`isKeptEasy`, the harness's "→ easy" tag) and the talk-test cue: reused for "Keep it easy".
+- The sheet's question, confirmation and failure states: one question type with a kind (P3-C1).
+- `forgetRecommendation`: reused for Undo of a skip (D47). Your data's Forget rows: extended.
+
+## Part 3 failure modes
+
+| Path | Realistic failure | Covered by | What the person sees |
+| --- | --- | --- | --- |
+| Length or easy answer | The store can't write | Part 1's failure state, a test | "Couldn't save that." with Try again |
+| Skip's tap | The store can't write | A test with a refusing store | Nothing: the skip still happens; logged |
+| Undo of a skip | The forget fails | A test (D47) | Nothing: the workout is back; logged |
+| Skip | Counted as a miss, or books a comeback | P4 test | Nothing: caught before shipping |
+| Skip | Undo unreachable after a newer action | `TodayCardTests` (D45) | The "Skipped" row's Put it back |
+| Learned change | Moved and kept easy, one lost | `LearningTests` (P3-A2) | Nothing: caught before shipping |
+| Harness | Its copy or activity map drifts | The shared fixture fails the build | Nothing: caught before shipping |
+| Analytics | `preference_learned` at the second answer again | A phone-entry test (D49) | Nothing: caught before shipping |
+
+Critical gaps (no test, no handling, silent): 0.
+
+## Part 3 parallelization
+
+| Step | Modules touched | Depends on |
+| --- | --- | --- |
+| Memory rule, line endings, events | memory-agent (store, memory, phone) | — |
+| Fixture and harness copy | contract/fixtures, harness/recommend, harness/tests | the memory rule's line format |
+| App contract, fold, card, skipped rows | app Contract, app Model, app Views/Today | — |
+| App learning and the sheet | app Memory, app Model, app Views/Today | the memory rule (bundle), the app contract |
+| Docs | DESIGN.md, harness/INTEGRATION.md, memory-agent/docs | all of the above |
+
+Lane A: memory rule → fixture and harness. Lane B: app contract, fold, card and skipped rows. Launch A and B together; then the app learning and the sheet after both; docs last. Conflict flag: `AppModel.swift` and `ChangeWorkoutSheet.swift` are touched by lane B and the learning step, so those go one at a time.
+
+## Part 3 implementation tasks
+Synthesized from this review's findings. Effort ratios assumed: features about 30x, tests about 50x (human ÷ CC).
+
+- [x] **T31 (P1, human: ~4h / CC: ~15min)** — app contract — `skip` and `ease` kinds, the fold, their card words and the row badge (carries T5)
+  - Surfaced by: P3-F3, K6, D44, D45, P3-F8
+  - Files: `app/Evergreen/Contract/Contract.swift`, `app/Evergreen/Model/AppModel.swift`, `app/Evergreen/Views/Shared/ActionCopy.swift`, `app/Evergreen/Views/Today/AgentCard.swift`, `app/Evergreen/Views/Today/PlanRow.swift`
+  - Verify: P4 and P17 tests
+- [x] **T32 (P1, human: ~1d / CC: ~30min)** — app model — `shorten`, `ease`, `skip`; `isKeptEasy` reads `ease`; the skip's card by its before slot; the "Skipped" row; the change's reason first; Undo forgets the skip's tap
+  - Surfaced by: P3-F1, P3-F7, P3-F9, D45, D47, I15
+  - Files: `app/Evergreen/Model/AppModel.swift`, `AppModel+Today.swift`, `AppModel+Intensity.swift`, `TrainingInsights.swift`, `app/Evergreen/Views/Today/TodayPlanSection.swift`, `PlanRow.swift`
+  - Verify: `TodayCardTests`, `IntensityTests`, `StandInAgentTests`
+- [x] **T33 (P1, human: ~1.5d / CC: ~45min)** — app views — The sheet's Shorter, Keep it easy and Not today; one question type with a kind; DESIGN.md
+  - Surfaced by: D42, D44, D45, P3-C1, P3-C2
+  - Files: `app/Evergreen/Views/Today/ChangeWorkoutSheet.swift`, `app/Evergreen/Model/AppModel+Learning.swift`, `app/Evergreen/Model/HistoryPlan.swift`, `DESIGN.md`
+  - Verify: the simulator at default and accessibility sizes, light and dark; the recorded demo (T38)
+- [x] **T34 (P1, human: ~1.5d / CC: ~45min)** — memory-agent — Line endings, the length and easy rule by weekday and activity, `memoryDraft`'s `end` and `easy`, forget kinds, "not today" never promoted, `preference_learned` at the first answer, the rebuilt bundle
+  - Surfaced by: D42, D43, D44, D46, D47, D49, P3-F5
+  - Files: `memory-agent/src/store/facts.mjs`, `feedback.mjs`, `memory-agent/src/memory/usual-times.mjs`, `memory-agent/src/phone/entry.mjs`, `app/Evergreen/Resources/Memory/memory-phone.js`, `memory-agent/docs/PREFERENCE.md`, `PHONE.md`, `AMPLITUDE.md`
+  - Verify: `cd memory-agent && node --test`
+- [x] **T35 (P1, human: ~1d / CC: ~30min)** — app learning — `MemoryEngine`'s new fields; at most two learned actions per workout; Your data, "Put it back" and "Stop ..." rows for the new answers
+  - Surfaced by: P3-A2, D43, D44
+  - Files: `app/Evergreen/Memory/MemoryEngine.swift`, `app/Evergreen/Model/AppModel+Learning.swift`, `app/Evergreen/Model/AppModel.swift`, `app/Evergreen/Views/Today/LearnedSection.swift`, `ChangeWorkoutSheet.swift`
+  - Verify: `LearningTests`, `MemoryEngineTests`
+- [x] **T36 (P1, human: ~1d / CC: ~30min)** — contract and harness — Fixture cases for length, easy and the activity map; the harness copy before the taper and load rules; INTEGRATION.md
+  - Surfaced by: D4, D42, D43, D44, P3-A3
+  - Files: `contract/fixtures/preferences.json`, `harness/harness/recommend/workouts.py`, `harness/tests/test_workouts.py`, `memory-agent/tests/preferences-fixture.test.mjs`, `harness/INTEGRATION.md`
+  - Verify: `uv run --directory harness --frozen pytest -q` and `node --test` both fail when one copy's answer changes
+- [x] **T37 (P1, human: ~1d / CC: ~40min)** — tests — The regression contract: P4 (carries T4), P13 to P17, I10 to I15
+  - Surfaced by: R-P3-7 (D48)
+  - Files: `app/EvergreenTests/` (`StandInAgentTests`, `TodayCardTests`, `LearningTests`, `IntensityTests`, `MemoryEngineTests`), `memory-agent/tests/`, `harness/tests/test_workouts.py`
+  - Verify: the iOS command in `app/README.md`, pytest, `node --test`
+- [x] **T38 (P2, human: ~1h / CC: ~15min)** — demo — A recorded simulator demo in the PR: Shorter with "Yes, usually", Keep it easy, a skip and its Undo
+  - Surfaced by: D48
+  - Files: `recordings/`
+  - Verify: the recording is attached to the pull request
+- [x] **T39 (P2, human: ~30min / CC: ~5min)** — website — The privacy policy's analytics wording covers `not_today` declines and `preference_learned` (widens T9)
+  - Surfaced by: Section 1 security, D46, D49, T9
+  - Files: `website/privacy.html`
+  - Verify: read the analytics paragraph; the website's browser tests
+
+_No new tasks from Performance._
+
+## Part 3 unresolved decisions
+
+None. Two answers went against the recommendation and are recorded as given: D46 (skips are stored, never promoted) and D49 (`preference_learned` built in Part 3).
+
+## Part 3 completion summary
+
+- Step 0: Scope Challenge — scope accepted as-is (D41, Original arrangement; no cuts).
+- Reality rows: 7/7 applicable rows emitted (`PLAN_REALITY: phase=eng rows=7/7 missing=none unverified=2 verdict=complete`); Part 3's own premise table has 0 unverified, and the check's 2 come from the earlier reviews' rows in this document.
+- Architecture Review: 3 issues found (P3-A1 to P3-A3).
+- Code Quality Review: 2 issues found (P3-C1, P3-C2).
+- Test Review: diagram produced, 26 gaps identified (expected for a plan); test plan artifact saved.
+- Performance Review: 0 issues found.
+- NOT in scope: written.
+- What already exists: written.
+- TODOS.md updates: 1 item proposed to the user (D49: built in Part 3 instead).
+- Failure modes: 0 critical gaps flagged.
+- Unresolved decisions: 0 in this review.
+- Outside voice: codex, unavailable (not installed; native fallback not started because subagents start only when the founder asks).
+- Parallelization: 2 lanes then 1 sequential step, 2 parallel / 3 sequential.
+- Lake Score: 0/1 (D48 scored for completeness; its pick was 9/10). D41 to D47 and D49 differ in kind and are unscored.
+
+# Part 3 CEO review record (2026-12-12)
+
+Target: Part 3 as settled by its eng review (D41 to D49, tasks T31 to T39). Asked for by the founder in D50, before any build. Branch `claude/upbeat-clarke-3b124c`, base `main` at `ddd11be`.
+
+## Part 3 CEO system audit
+
+- State: `main` at #55; this branch changes only this document; no open pull requests; two unrelated stashes (Finder `.DS_Store`). `AppModel.swift` is the most-changed app file of the last 30 days (24 commits).
+- UI scope: yes (the change sheet, the skipped row, Your data); Section 11 runs.
+- Landscape: [Layer 1] a rating after the workout that adjusts the next week is common (Daptiv, TrainerRoad's post-ride survey), as are "adapt today, then return to the plan" (Runna's "Not Feeling 100%") and a deleted workout that adapts forward (Stryd). [Layer 2] most apps infer from device data, and asking for effort twice is a known annoyance (a Garmin Coach review). [Layer 3] Evergreen's difference is that it asks "usually, or just this once?" and shows what it learned with Forget; Part 3 should not become a second way to ask how hard something felt.
+- Prior learnings applied: action-card-needs-item-in-plan (9/10, 2026-12-12), today-multiple-cards-ok (10/10, 2026-11-23).
+
+## Part 3 CEO 0A premise
+
+The pain is real and Part 3 solves it directly: today the only control is "move"; a workout skipped on purpose counts as a miss and books a comeback; and the plan keeps proposing lengths the person never does. Do nothing and the plan keeps chasing people who chose to rest. One gap: "too hard" is learned only when the person taps Easier before a workout; the ratings they give after (Part 2) never reach it.
+
+## Part 3 CEO reality rows
+
+- REALITY: premise-table pass 19 premises (the eng review's 17 plus the 30-minute reminder `app/Evergreen/Notifications/Notifier.swift:53` and the notification categories `app/Evergreen/Notifications/NotificationAction.swift:61`); unverified=0 `app/Evergreen/Notifications/Notifier.swift:53`
+- REALITY: already-done pass nothing on `origin/main` since #55 touches Part 3 `memory-agent/src/phone/entry.mjs:112`
+- REALITY: surface-check pass no new command or route `memory-agent/src/phone/entry.mjs:112`
+- REALITY: binding-decisions finding Part 2's CEO dream state placed "sessions that keep feeling too hard get easier (Part 3, step 4)" in Part 3, which does not read ratings `docs/designs/evergreen-learning-loop.md:1282`
+- REALITY: numbers pass about 27 planned changed files plus tests [estimated]; the 30-minute reminder lead [measured: `app/Evergreen/Notifications/Notifier.swift:8`] `app/Evergreen/Notifications/Notifier.swift:8`
+- REALITY: deferred-asks pass no linked issue; D1's three reasons are in scope `docs/designs/evergreen-learning-loop.md:12`
+- REALITY: pr-count pass one pull request (D3) `docs/designs/evergreen-learning-loop.md:14`
+
+## Part 3 CEO 0C dream state
+
+```
+  CURRENT STATE                     THIS PLAN                              12-MONTH IDEAL
+  Only "move" exists; "Usually" ->  Shorter, Keep it easy, Not today;  ->  The week fits from what the person says
+  teaches a time. A skip on         one answer teaches length or ease      before (the sheet) and how it felt after
+  purpose is a miss + comeback.     per weekday+activity, on phone and     (ratings): a run rated Hard twice is offered
+  Ratings feed only the guess.      harness; a skip is never a miss.       easier; answers from Lock Screen and Watch;
+                                                                           every change visible with Forget.
+```
+
+No new approach decision was needed: the eng review settled them (D41 to D49).
+
+## Part 3 CEO decision ledger
+
+| ID and owner | Contract and evidence | Current | Proposed | Status | Exact approval and scope |
+|---|---|---|---|---|---|
+| C3-MODE (0E) | Mode selection; about 27 planned files [estimated], recommendation SCOPE REDUCTION | — | SCOPE EXPANSION | approved | D51, 2026-12-12: the founder chose "Scope expansion" (actual answer, not auto-decided). Handoff line: "Mode: SCOPE EXPANSION; approved decisions: D41, D42, D43, D44, D45, D46, D47, D48, D49." |
+| C3-X1 (0G, scope) | Ratings offer "keep it easy"; reuse the person's ratings (`EffortRating`, `AppModel.rated`), the effort card's pattern (`EffortCard.swift`), D44's ", kept easy" answer | not in plan | add to Part 3 / defer / skip | approved | D52, 2026-12-12: A, Add to Part 3. Two of the person's own "Hard" ratings in a row on one weekday's workout of one activity, within 4 weeks (never Apple's estimates), show one Today question card after the effort card: "Your last two Wednesday runs felt hard. Keep Wednesday runs easy from now on?" with Keep them easy and Not now. Keep them easy stores D44's ", kept easy" answer (D43's weekday and activity); Not now asks again only after two more "Hard" ratings; never asked for a workout already kept easy. Tests: TodayCardTests, LearningTests. |
+| C3-X2 (0G, scope) | "Not today" on the workout reminder; reuse `Notifier.scheduleReminders` (`Notifier.swift:53`), `NotificationAction.fixedCategories` (`NotificationAction.swift:61`), the skip path (D45 to D47) | not in plan | add to Part 3 / defer / skip | approved | D53, 2026-12-12: A, Add to Part 3. Reminders get a category with one "Not today" action that doesn't open the app and takes the sheet's skip path (D45 to D47); Undo is on Today's card and the "Skipped" row. A skip that can't be saved is logged and the workout stays planned. Test: a NotifierActionTests case, with P11's categories unchanged. |
+| C3-X3 (0G, scope) | Two skips offer "leave them off"; reuse the stored skips (D46, D47), the Today question card (C3-X1), the learned-change machinery (change 18), the harness copy and fixture (D4) | not in plan | add to Part 3 / defer / skip | approved | D54, 2026-12-12: A, Add to Part 3. Two stored skips that stood (D46, D47), for one weekday and activity within 4 weeks, show one Today question card: "You skipped your last two Thursday runs. Leave Thursday runs off from now on?" with Leave them off and Not now. Leave them off stores one answer line ending ", left off" (D43's weekday and activity); each matching workout becomes a learned skip: the muted "Skipped" row with "Put it back" for that week, "Bring back Thursday runs" in the sheet, a Your data line with Forget; never a miss or a comeback. The harness drops a matching session, with fixture cases (D4). Not now asks again only after two more skips. `preference_learned` also fires at Leave them off (D49). Tests: TodayCardTests, LearningTests, the fixture. |
+| C3-X4 (0G, scope) | "Not today" on the Watch; the Watch answers only training-calendar runs today (`handleWatchAnswer`, `AppModel+Watch.swift:67`, keyed by `runKey`); the iPhone reminder (D53) shows on the Watch with its buttons when the phone is locked | not in plan | add to Part 3 / defer / skip | approved | D55, 2026-12-12: A, Add to Part 3 (against the recommendation, C). The Watch's home screen gets "Not today" under the next Evergreen workout; a new Watch answer keyed by the plan item takes the sheet's skip path (D45 to D47). Tests: WatchAnswerTests, the Watch simulator. |
+| C3-X5 (0G, scope) | Shorter's lengths show their own guess; reuse `Intensity.guess` (`Intensity.swift`) with the shorter length, `rowPhrase` | not in plan | add to Part 3 / defer / skip | approved | D56, 2026-12-12: A, Add to Part 3. Each Shorter row adds the phrase of `Intensity.guess` at that length ("25 min · likely easy"); no guess, no word; words only. Tests: an IntensityTests case, the sheet in the simulator. |
+| C3-DOCS (0H) | Working plan (changes 20d to 20h) and the CEO summary `~/.gstack/projects/jonathangoldsmith-TrackerPlusPlus/ceo-plans/2026-12-12-learning-loop-part3.md` | — | approve | approved | D57, 2026-12-12: A, Approve and continue; accepts these document versions only. Spec review unavailable (no subagent started). |
+| C3-S1-1 (Section 1) | Demo reset; `forgetStaleDemoLearning` (`AppModel+Learning.swift:143`) forgets usual times only; Part 1 item 11 (S11) | new answer kinds and stored skips would survive a demo's new day | forget every answer kind and every "not today" tap of a demo person on a new day and on switching | approved (required by Part 1 item 11, no new choice) | Correction carried from S11's contract: "A demo person's learning is forgotten on a new day and when the demo switches to them". Test: LearningTests' demo case extended. |
+| C3-S4-1 (Section 4) | Undo of a skip right after it; `MemoryEngine` is an actor (`MemoryEngine.swift:9`), separate Tasks reach it in either order | the forget can run before the tap lands, leaving an undone skip's tap | Undo awaits the skip's pending tap before forgetting | approved (required by D47, no new choice) | Correction carried from D47: "Undo of a skip ... also forgets that skip's 'not today' tap". Test: skip then Undo with the tap held back, controlled release. |
+| C3-S4-2 (Section 4) | A skip from two places (reminder and sheet, or twice); `AppModel` is `@MainActor` (`AppModel.swift:7`) | not specified | `skip(_:)` does nothing when a skip is already in effect for the item; check and record with no await between | approved (required by D45 and D46: one skip, one tap) | Correction. Test: skip twice gives one action and one tap. |
+| C3-OV (outside voice) | codex not installed; native fallback not started (subagents start only when the founder asks) | — | — | unavailable | No completed external review; logged. |
+| C3-TODO (closing) | TODO choices | — | none remaining | settled | Every scope proposal was accepted into Part 3 (D52 to D56); no deferrals, so no TODO to ask about. |
+
+Approval readiness: PASS. Checked C3-MODE (D51), C3-X1 (D52, A), C3-X2 (D53, A), C3-X3 (D54, A), C3-X4 (D55, A), C3-X5 (D56, A), C3-DOCS (D57, A); C3-S1-1, C3-S4-1 and C3-S4-2 are corrections required by Part 1 item 11 (S11), D47, and D45 with D46. D41 to D49 carry forward unchanged.
+
+## Part 3 CEO 0F and 0G, scope expansion
+
+**10x check.** Part 3 as decided gives the person three controls and learns from one answer. The 10x version also notices what the person already told it in other ways and asks once: two "Hard" ratings on Wednesday runs, or two skipped Thursdays, become one quiet question ("Keep Wednesday runs easy?", "Leave Thursdays off for now?"). The controls also move to where the workout happens: the reminder 30 minutes before it, and the Watch. The cost is about twice the work, because each addition reuses what exists: the rating store, the stored skips (D46), the reminder notification (`Notifier.swift:50`), the Lock Screen actions (`NotificationAction.swift:63`) and the Watch's answer path.
+
+**Platonic ideal.** The plan never makes the person repeat themselves. Whatever they say, before a workout (Shorter, Keep it easy, Not today), after it (a rating) or by what they do (skipping), turns into at most one question, and one "Yes" changes every matching week, visibly, with Forget. They can answer wherever they are when the workout comes up. Nothing is inferred without asking.
+
+**Delight scan** (each opt-in below, one question each):
+1. C3-X1 Two "Hard" ratings on one weekday's workout offer "Keep them easy from now on?".
+2. C3-X2 "Not today" on the reminder 30 minutes before a workout.
+3. C3-X3 Two skips of one weekday's workout offer "Leave them off for now?".
+4. C3-X4 "Not today" on the Watch.
+5. C3-X5 Shorter's lengths show their own guess ("25 min · likely moderate").
+
+## currentDecision (C3-X1)
+Commitment comparison:
+
+| Commitment | Source/approval or pending | Current | A | B | C |
+| --- | --- | --- | --- | --- | --- |
+| Offer "keep it easy" from ratings | pending (C3-X1) | no | yes, in Part 3 | later, TODOS.md | no |
+| What triggers it | pending | — | the person's own "Hard" on two workouts in a row of one weekday and activity, within 4 weeks; never Apple's estimates | — | — |
+| Where it asks | pending | — | one Today question card, after the effort card in the stack, with "Keep them easy" and "Not now" | — | — |
+| What "Keep them easy" stores | D44, approved | ", kept easy" from the sheet | the same answer and rule (D43, D44) | unchanged | unchanged |
+| After "Not now" | pending | — | asked again only after two more "Hard" ratings | — | — |
+| A workout already kept easy | D44, approved | Keep it easy hidden | never asked | unchanged | unchanged |
+| What leaves the phone | D18, approved | answer lines with planner memory | unchanged: the answer is a normal ", kept easy" line | unchanged | unchanged |
+
+Question: D52 — C3-X1: When someone rates the same weekday's workout "Hard" twice, should Evergreen offer to keep it easy from then on?
+Project: Evergreen learning loop, Part 3 (docs/designs/evergreen-learning-loop.md, branch claude/upbeat-clarke-3b124c).
+ELI10: Part 3 learns "too hard" only when someone taps Keep it easy before a workout. But Part 2 already asks after each workout how hard it felt. If someone answers "Hard" for two Wednesday runs in a row, Evergreen can show one card on Today: "Your last two Wednesday runs felt hard. Keep Wednesday runs easy from now on?" "Keep them easy" stores exactly the answer the sheet stores; "Not now" waits for two more. Evergreen never decides this by itself, it asks.
+Stakes: this is the "sessions that keep feeling too hard get easier" your Part 2 CEO review placed in Part 3. Without it, ratings only change the guess, and the person has to think to tap Keep it easy.
+Recommendation: A because it closes the loop Part 2 started with the answers people already give, and it changes nothing until they say yes.
+Pros / cons:
+A) ✅ ratings finally change the plan ✅ reuses the effort card and D44's answer ✅ asks, never infers ❌ one more Today card, about a day of work
+B) ✅ Part 3 stays as decided ✅ recorded for later ❌ ratings keep changing only the guess
+C) ✅ nothing to build ✅ no extra card ❌ the Part 2 CEO ideal stays unmet
+Net: A turns the ratings Part 2 collects into the one change people would want from them.
+Note: options differ in kind, not coverage — no completeness score.
+Header: Hard twice
+A) Add to Part 3 (recommended)
+Effort M, risk low. Two of the person's own "Hard" ratings in a row on one weekday's workout of one activity, within 4 weeks, show one Today question card: "Keep Wednesday runs easy from now on?" with Keep them easy and Not now. Yes stores D44's ", kept easy" answer; Not now waits for two more. Reuses the effort card and the learned ease. Verified by TodayCardTests and LearningTests. ✅ ratings change the plan ✅ reuse ❌ one more card.
+B) Defer to TODOS.md
+Effort S (a TODO entry, zero implementation work now), risk low. Part 3 keeps the sheet's Keep it easy only. ✅ Part 3 unchanged ✅ recorded for later ❌ ratings change only the guess until then.
+C) Skip
+Effort S (zero implementation work), risk low. Ratings never offer to change the plan. ✅ nothing to build ✅ no extra card ❌ the Part 2 CEO ideal stays unmet.
+
+## currentDecision (C3-X2)
+Commitment comparison:
+
+| Commitment | Source/approval or pending | Current | A | B | C |
+| --- | --- | --- | --- | --- | --- |
+| "Not today" on the reminder | pending (C3-X2) | no: the reminder 30 minutes before has no buttons (`Notifier.swift:53`) | yes, in Part 3 | later, TODOS.md | no |
+| What it does | D45, D46, D47, approved | the sheet's skip | the same skip: off the plan, a "not today" tap, Undo on Today's card and the "Skipped" row | unchanged | unchanged |
+| Opens the app | pending | — | no; answered from the Lock Screen | — | — |
+| Other notification categories | P11 (D39), approved | morning check, pain, swap, effort | unchanged; one new category for reminders | unchanged | unchanged |
+| Failure | pending | — | a skip that can't be saved is logged and the workout stays planned | — | — |
+
+Question: D53 — C3-X2: Should the reminder 30 minutes before a workout have a "Not today" button?
+Project: Evergreen learning loop, Part 3 (docs/designs/evergreen-learning-loop.md, branch claude/upbeat-clarke-3b124c).
+ELI10: Evergreen already sends a reminder 30 minutes before each workout ("Run at 6:00 PM, 45 minutes. You planned it, now go get it!"). That is the moment someone decides it's not happening today. A "Not today" button on that reminder skips the workout without opening the app, exactly as the sheet's skip does: never a miss, no comeback, and Undo is on Today later.
+Stakes: without it, someone who decides at the reminder has to open the app and find the row, or ignore it and get a miss and a comeback.
+Recommendation: A because the reminder is where the decision happens, and it reuses the skip and the Lock Screen buttons the app already has.
+Pros / cons:
+A) ✅ skip at the moment of decision ✅ reuses the skip and the notification actions ✅ fewer accidental misses ❌ one more notification category to test
+B) ✅ Part 3 stays as decided ✅ recorded for later ❌ the reminder stays a one-way nudge
+C) ✅ nothing to build ✅ no change to reminders ❌ ignored reminders keep turning into misses
+Net: A puts the skip where people actually decide.
+Note: options differ in kind, not coverage — no completeness score.
+Header: Reminder skip
+A) Add to Part 3 (recommended)
+Effort S, risk low. Reminders get a category with one "Not today" action that doesn't open the app and takes the sheet's skip path (D45 to D47); Undo is on Today's card and the "Skipped" row. A skip that can't be saved is logged and the workout stays planned. Verified by a NotifierActionTests case, with P11's categories unchanged. ✅ skip at the decision ✅ reuse ❌ one more category.
+B) Defer to TODOS.md
+Effort S (a TODO entry, zero implementation work now), risk low. Reminders stay as they are. ✅ Part 3 unchanged ✅ recorded for later ❌ skipping needs the app until then.
+C) Skip
+Effort S (zero implementation work), risk low. Reminders never offer a skip. ✅ nothing to build ✅ reminders unchanged ❌ ignored reminders stay misses.
+
+## currentDecision (C3-X3)
+Commitment comparison:
+
+| Commitment | Source/approval or pending | Current | A | B | C |
+| --- | --- | --- | --- | --- | --- |
+| Repeated skips offer "leave them off" | pending (C3-X3) | no; a skip changes no future plan (change 20) | yes, in Part 3 | later, TODOS.md | no |
+| What triggers it | pending | — | two stored "not today" taps that stood (D46, D47) for one weekday and activity within 4 weeks | — | — |
+| Where it asks | pending | — | one Today question card, like C3-X1's, with "Leave them off" and "Not now" | — | — |
+| What "Leave them off" stores | pending | — | one answer line ending ", left off" for that weekday and activity (D43) | — | — |
+| What it changes | pending | — | each matching workout is skipped as a learned action: the muted "Skipped" row with "Put it back" for that week, "Bring back Thursday runs" in the sheet, a Your data line with Forget; never a miss or a comeback | — | — |
+| The harness's preview | D4, approved | the same rule on both sides | drops a matching session, with fixture cases | unchanged | unchanged |
+| After "Not now" | pending | — | asked again only after two more skips | — | — |
+| `preference_learned` | D49, approved | at each "Usually" answer | also at "Leave them off" | unchanged | unchanged |
+| NOT in scope "Learning from a skip" | Part 3 eng review | not in scope | moves into scope, by answer only | stays | stays |
+
+Question: D54 — C3-X3: When someone skips the same weekday's workout twice, should Evergreen offer to leave it off from then on?
+Project: Evergreen learning loop, Part 3 (docs/designs/evergreen-learning-loop.md, branch claude/upbeat-clarke-3b124c).
+ELI10: Your D46 answer stores each skip. If someone skips their Thursday run two weeks running, that probably isn't a one-off. Evergreen can ask once, on Today: "You skipped your last two Thursday runs. Leave Thursday runs off from now on?" "Leave them off" makes every Thursday run show as skipped (never a miss, never a comeback), with "Put it back" for one week and "Bring back Thursday runs" to end it. "Not now" waits for two more skips. This is "Usually" for "Not today": still only on a yes.
+Stakes: without it, the plan keeps booking a Thursday run the person keeps skipping, and the stored skips are never used. With it, a learned answer can remove workouts, which is a bigger change than a time or length, so it needs a clear way back.
+Recommendation: A because it is the one question the stored skips can answer, it follows the same "ask, then change visibly" rule as every other answer, and it has two ways back.
+Pros / cons:
+A) ✅ the plan stops booking what the person keeps skipping ✅ D46's stored skips get a use ✅ asks, with Put it back and Bring back ❌ a learned answer can remove workouts ❌ about a day and a half of work across app, memory and harness
+B) ✅ Part 3 stays as decided ✅ recorded for later ❌ the plan keeps booking skipped days
+C) ✅ nothing to build ✅ skips never change future plans ❌ stored skips have no use until the outcomes report
+Net: A completes the "not today" reason the way "too early", "too long" and "too hard" are completed.
+Note: options differ in kind, not coverage — no completeness score.
+Header: Skipped twice
+A) Add to Part 3 (recommended)
+Effort M, risk medium. Two stored skips that stood, for one weekday and activity within 4 weeks, show one Today question card: "Leave Thursday runs off from now on?" with Leave them off and Not now. Yes stores a ", left off" answer; each matching workout becomes a learned skip with the "Skipped" row, Put it back, Bring back, and Forget in Your data; the harness drops it too (fixture cases). Verified by TodayCardTests, LearningTests, the fixture. ✅ stops booking skipped days ✅ uses D46 ❌ can remove workouts.
+B) Defer to TODOS.md
+Effort S (a TODO entry, zero implementation work now), risk low. Skips stay one-offs. ✅ Part 3 unchanged ✅ recorded for later ❌ the plan keeps booking skipped days.
+C) Skip
+Effort S (zero implementation work), risk low. A skip never changes a future plan. ✅ nothing to build ✅ no learned removals ❌ stored skips stay unused.
+
+## currentDecision (C3-X4)
+Commitment comparison:
+
+| Commitment | Source/approval or pending | Current | A | B | C |
+| --- | --- | --- | --- | --- | --- |
+| "Not today" on the Watch app | pending (C3-X4) | no; the Watch answers only training-calendar runs (`AppModel+Watch.swift:67`) | yes, in Part 3: a button under the next Evergreen workout on the Watch's home screen | later, TODOS.md | no |
+| Skip from the wrist at the reminder | D53, approved | the iPhone reminder's "Not today", mirrored to the Watch when the phone is locked | unchanged | unchanged | unchanged |
+| What it does | D45 to D47, approved | the sheet's skip | the same skip | unchanged | unchanged |
+| Watch answer types | P10 (D39), approved | runs only | a new answer keyed by the plan item, beside the run answers | unchanged | unchanged |
+
+Question: D55 — C3-X4: Should the Watch app itself get a "Not today" button for the next workout?
+Project: Evergreen learning loop, Part 3 (docs/designs/evergreen-learning-loop.md, branch claude/upbeat-clarke-3b124c).
+ELI10: Your D53 answer puts "Not today" on the reminder 30 minutes before a workout. When the iPhone is locked, that reminder also shows on the Watch with the same button, so most people can already skip from the wrist at the moment it matters. A button inside the Watch app would add skipping at any time from the wrist, but the Watch can only answer training-calendar runs today, so it needs a new kind of answer.
+Stakes: small. The mirrored reminder covers the common moment; the Watch app button covers the rest at about a day's work.
+Recommendation: C because the reminder from D53 already reaches the wrist with the button, and a second Watch path would be more code for little more reach.
+Pros / cons:
+A) ✅ skip any time from the wrist ✅ the Watch already shows the next workout ❌ a new answer kind across the Watch link and widgets ❌ about a day of work for a moment D53 mostly covers
+B) ✅ recorded if Watch use grows ✅ Part 3 stays smaller ❌ a TODO that may never matter
+C) ✅ nothing to build ✅ one skip path from the wrist, the reminder ❌ no skip from the Watch app outside the reminder
+Net: C relies on D53's reminder, which already reaches the Watch.
+Note: options differ in kind, not coverage — no completeness score.
+Header: Watch skip
+A) Add to Part 3
+Effort M, risk low. The Watch's home screen gets "Not today" under the next Evergreen workout; a new Watch answer keyed by the plan item takes the sheet's skip path (D45 to D47). Verified by WatchAnswerTests and the Watch simulator. ✅ skip any time ✅ next workout already shown ❌ a new answer kind.
+B) Defer to TODOS.md
+Effort S (a TODO entry, zero implementation work now), risk low. The Watch keeps the mirrored reminder only. ✅ Part 3 smaller ✅ recorded ❌ may never matter.
+C) Skip (recommended)
+Effort S (zero implementation work), risk low. The mirrored reminder (D53) is the Watch's skip. ✅ nothing to build ✅ one skip path from the wrist ❌ no skip outside the reminder.
+
+## currentDecision (C3-X5)
+Commitment comparison:
+
+| Commitment | Source/approval or pending | Current | A | B | C |
+| --- | --- | --- | --- | --- | --- |
+| Shorter's rows show a guess | pending (C3-X5) | the rows show only lengths ("35 min", "25 min") | each row adds its own guess's phrase ("25 min · likely easy"), from runs of about that length | later, TODOS.md | no |
+| The guess rule | D2, D15, D33, approved | `Intensity.guess` with the planned length | unchanged, asked with the shorter length | unchanged | unchanged |
+| With no guess | D8, approved | nothing shown | the row shows only its length | unchanged | unchanged |
+| Numbers on screen | D8, DESIGN.md, approved | words only | words only | unchanged | unchanged |
+
+Question: D56 — C3-X5: Should each length under Shorter show how hard that shorter workout will probably feel?
+Project: Evergreen learning loop, Part 3 (docs/designs/evergreen-learning-loop.md, branch claude/upbeat-clarke-3b124c).
+ELI10: Part 2's guess looks at the person's past workouts of about the planned length. A shorter run is usually easier, so Shorter's rows could each carry their own word: "35 min · likely moderate", "25 min · likely easy". It helps someone pick a length that fits how they feel. When there's no guess for a length, the row shows only the length.
+Stakes: small: a clearer choice in the sheet, from a rule that already exists. If the person's short and long runs feel the same, both rows show the same word, which adds little.
+Recommendation: A because it reuses the guess as is, costs a few lines, and turns Shorter into an informed choice.
+Pros / cons:
+A) ✅ an informed choice ✅ reuses the guess, words only ❌ often the same word on both rows
+B) ✅ recorded for later ✅ Part 3 smaller ❌ a small TODO for a small gain
+C) ✅ nothing to build ✅ a plainer sheet ❌ the person picks a length without knowing how it might feel
+Net: A adds one word per row for a clearer choice.
+Note: options differ in kind, not coverage — no completeness score.
+Header: Length guess
+A) Add to Part 3 (recommended)
+Effort S, risk low. Each Shorter row adds the phrase of Intensity.guess at that length ("25 min · likely easy"); no guess, no word. Verified by an IntensityTests case and the sheet in the simulator. ✅ informed choice ✅ reuse ❌ often the same word.
+B) Defer to TODOS.md
+Effort S (a TODO entry, zero implementation work now), risk low. Shorter's rows show lengths only. ✅ recorded ✅ smaller ❌ small TODO.
+C) Skip
+Effort S (zero implementation work), risk low. Shorter's rows show lengths only. ✅ nothing to build ✅ plainer ❌ no hint how it might feel.
+
+## Part 3 CEO 0I temporal interrogation
+
+```
+  HOUR 1 (foundations): the answer line's endings in one grammar, after the reason and in this order:
+                        ", moved to HH:MM" | ", cut to N min" | ", kept easy" | ", left off"; the D43 key
+                        (weekday and activity) for every ending but "moved to"; memoryDraft's change
+                        { id, start, end, easy, skip }; the Swift kinds skip and ease.
+  HOUR 2-3 (core):      which ratings count for C3-X1 (the person's own, by the rated workout's weekday and
+                        activity, the last two both Hard, within 4 weeks); which skips count for C3-X3 (stored
+                        "not today" taps still present, D47 having removed undone ones); a learned skip wins
+                        over a learned length or ease on the same workout; Not now kept per persona and
+                        weekday+activity in UserDefaults (finding 5's place), cleared when the answer is given.
+  HOUR 4-5 (integration): the reminder action arrives with the app in the background (reuse Part 2's handling,
+                        927e0c4); a reminder already on screen for a workout moved since is matched by plan
+                        item id and skipped only while it is still ahead today, else logged and ignored; the
+                        delivered reminder is removed after a skip; the Watch needs the next Evergreen
+                        workout's plan item id in WatchState; a learned skip changes the harness's load sum.
+  HOUR 6+ (polish/tests): the demo reset must forget the new kinds and the stored skips (C3-S1-1); Undo vs. a
+                        tap still in flight (C3-S4-1); a double skip (C3-S4-2); the recorded demo; DESIGN.md's
+                        two new question cards; accessibility sizes for the cards and the Watch button.
+```
+
+Feasibility blockers: none. Pending choices: none; the corrections C3-S1-1, C3-S4-1 and C3-S4-2 are required by earlier answers. Effort for Part 3 with D52 to D56 [estimated]: human ~7 days / CC ~5h.
+
+## Part 3 CEO Section 1, architecture
+
+Current scope: SCOPE EXPANSION (D51). Accepted: D41 to D49 (eng review) and C3-X1 to C3-X5 (D52 to D56); documents approved (D57). Deferred: none. Rejected: none. Pending: none.
+
+```
+ ENTRY POINTS                          OWNERS                                  STORES AND OUTPUTS
+ Change sheet (Shorter/Easy/Skip) ──┐
+ Reminder "Not today" (D53) ────────┼─► AppModel.shorten/ease/skip ──► ActionRecord ─► plan fold ─► calendar, reminders,
+ Watch "Not today" (D55) ───────────┘        │ skip: tap "not today"          │                      Watch line, agent
+                                             ▼  (D46; Undo forgets, D47)      └─► Today: card Undo, "Skipped" row
+ "Usually?" (sheet) ────────────────► MemoryEngine.tap ─► feedback line (moved to | cut to | kept easy | left off)
+ Today cards: "Hard twice" (D52),         ▲                    │
+   "Skipped twice" (D54) ─────────────────┘                    ▼
+   (offers from ratings and stored skips)        memoryDraft ─► { start, end, easy, skip } ─► ≤3 learned actions
+                                                               │                                (slot, ease, skip)
+                                                               ▼
+                                          plannerMemory ─► harness: move, cap, ease, drop (fixture, D4)
+```
+
+State of one plan item:
+```
+ planned ──skip (sheet/reminder/Watch)──► skipped ──Undo / Put it back──► planned
+ planned ──learned skip (", left off")──► skipped (learned) ──Put it back──► planned this week (stays undone)
+                                                            ──Bring back / Forget──► planned every week
+ skipped ──skip again──► (no-op, C3-S4-2)        skipped ──workout starts──► final (Undo gone)
+```
+
+- New data flows, four paths each: ratings → "Hard twice" offer (happy: card; nil: no person ratings, no card; empty: one Hard only, no card; error: the answer can't be saved, "Couldn't save that." with Try again). Stored skips → "Skipped twice" offer (the same four, with the memory call failing → no card, logged). Reminder action → skip (nil: the item no longer exists → logged, ignored; error: save fails → logged, the workout stays planned). Watch answer → skip (stale item → `pushWatchState`, false, as run answers do).
+- Coupling: the Today cards read the memory's stored skips; `memoryDraft` already runs each tick, so it also returns the two-skip counts (one call, no new coupling). Justified.
+- Scale and single points of failure: per person, on the phone; the memory bundle is the one store, as in Part 1.
+- Security: no new endpoint; the notification and Watch answers carry a plan item id only.
+- Rollback: a TestFlight build; answer lines with new endings are ignored by an older harness (its regex doesn't match), so a harness rollback only drops them from the preview.
+- Platform: one answer grammar and one learned-action reconcile now cover time, length, ease and left-off; the outcomes report (step 2) can read them all from the feedback file.
+
+Finding C3-S1-1 `[CRITICAL] (confidence: 9/10) app/Evergreen/Model/AppModel+Learning.swift:143` — `for usual in held { _ = await memory.forgetUsual(personaKey: person, weekday: usual.weekday, hour: usual.hour) }`: a demo's new day forgets usual times only, so the new answer kinds and the stored skips (D46) would survive, and after two rehearsals the "Skipped twice" card would appear in the scripted demo. Disposition: correction required by Part 1 item 11 (S11); in the ledger.
+
+## Part 3 CEO Section 2, error and rescue map
+
+```
+  CODEPATH                         | WHAT CAN GO WRONG                      | FAILURE
+  ---------------------------------|----------------------------------------|---------------------------
+  AppModel.skip (sheet/reminder/W) | the "not today" tap isn't stored       | memoryTap { written: false }
+                                   | the item is gone or no longer ahead    | stale item
+  Undo of a skip                   | the forget fails                       | memoryForget { ok: false }
+  sayUsually (length/easy/off)     | the store refuses the answer           | memoryTap { written: false }
+  Today offer cards                | the memory call fails                  | memoryDraft { ok: false }
+  memoryDraft (new kinds)          | a line can't be read                   | parse miss (line skipped)
+  harness answer lines             | a new ending isn't recognised          | regex miss
+  Watch answer                     | the item changed since the Watch saw it| stale item
+
+  FAILURE                    | RESCUED? | RESCUE ACTION                                   | USER SEES
+  ---------------------------|----------|-------------------------------------------------|-------------------------
+  skip's tap not stored      | Y        | the skip stands; logged (memory category)       | the skip, as asked
+  stale item (reminder/Watch)| Y        | ignored; logged; Watch state pushed again       | nothing changes
+  forget on Undo fails       | Y        | the Undo stands; logged                         | the workout is back
+  answer refused             | Y        | "Couldn't save that." with Try again (Part 1)   | the message, a retry
+  offer's memory call fails  | Y        | no card this tick; logged                       | no card
+  line can't be read         | Y        | that line is skipped; the fixture fails first   | that answer not applied
+  harness regex miss         | Y        | the preview without it; the fixture fails first | preview without the change
+```
+
+No gaps: every failure is rescued and either visible or logged. No catch-all handling is proposed.
+
+## Part 3 CEO Section 3, security and threat model
+
+- New attack surface: two notification and Watch answers carrying a plan item id, both local to the person's devices. Threat: a forged answer skipping a workout. Likelihood low (local IPC, the person's own devices), impact low (Undo). Mitigated by validating that the id is a current, upcoming plan item.
+- Data leaving the phone, with uploads allowed only: `recommendation_declined` with `not_today` (D46) and `preference_learned` at a "Usually" answer or "Leave them off" (D49, D54) — fixed words, under the Amplitude rule (`AnalyticsEvent.swift:3`); the answer lines with the planner memory (D18). Task T39 checks the privacy wording.
+- No secrets, credentials or injection surface; the harness reads answer lines with fixed regexes.
+
+No issues found beyond T39.
+
+## Part 3 CEO Section 4, data flow and interaction edge cases
+
+```
+ skip:   input (item id) ─► validate (upcoming, not already skipped) ─► record action ─► tap "not today" ─► fold, calendar
+           shadow: stale id → ignore+log | already skipped → no-op (C3-S4-2) | tap fails → skip stands, log
+ undo:   input (skip action) ─► undo record ─► await the skip's tap ─► forget by rec id (C3-S4-1)
+           shadow: forget fails → Undo stands, log | Undo after start → not offered
+ offers: ratings / stored skips ─► count per weekday+activity ─► card ─► answer line ─► learned action
+           shadow: no ratings → no card | answer refused → retry | already eased or off → no card
+```
+
+Async ordering. Invariant: after Undo of a skip, no "not today" tap for it remains (D47). Operations: skip's tap (Task A, to the `MemoryEngine` actor) and Undo's forget (Task B). Order 1: A lands, then B forgets it — invariant holds. Order 2: B reaches the actor first, finds nothing, then A stores the tap — invariant broken. Nothing in today's code prevents order 2 (separate Tasks, actor order is arrival order). Required mechanism (C3-S4-1): Undo awaits A before B. Regression proof: a fake memory that holds A until released; Undo; release; the tap is gone. A double skip (C3-S4-2): both on the main actor, the check-and-record has no await, so the second sees the first.
+
+| INTERACTION | EDGE CASE | HANDLED? | HOW |
+| --- | --- | --- | --- |
+| Skip | tapped twice, or from the reminder and the sheet | yes | C3-S4-2 no-op |
+| Skip | the workout already started | yes | Skip is offered only for upcoming rows; a late reminder answer is ignored and logged |
+| Reminder "Not today" | the workout was moved since | yes | matched by plan item id; skipped only while still ahead today |
+| Undo | right after the skip | yes | C3-S4-1 |
+| "Hard twice" card | a "Keep it easy" answer already in effect, or the day left off | yes | no card |
+| "Skipped twice" card | both cards for one weekday | yes | a left-off answer hides the Hard card |
+| Not now | asked again the next tick | yes | Not now kept per persona and weekday+activity |
+| Shorter guess | fewer than 3 runs of that length | yes | the guess falls back to all runs, or no word (Part 2 rule) |
+| Watch | the phone is unreachable | yes | the existing Watch answer queue (`WatchLink`) delivers later; stale → ignored |
+
+Findings C3-S4-1 `[CRITICAL] (confidence: 8/10) app/Evergreen/Memory/MemoryEngine.swift:9` (`actor MemoryEngine`) and C3-S4-2 `[INFORMATIONAL] (confidence: 8/10) app/Evergreen/Model/AppModel.swift:7` (`@MainActor`): corrections required by D47 and by D45 with D46; in the ledger.
+
+## Part 3 CEO Section 5, code quality
+
+- The two new Today cards are one view with two copies of words, like `PainCheckInCard` and `EffortCard`, and their offers come from one place in `AppModel+Learning`. One question type with a kind already covers the sheet (P3-C1).
+- The Watch answer is a new case beside the run answers in `WatchAnswer`, not a second link.
+- No method in the plan branches more than 5 times if the line grammar is one parser with one optional ending per kind.
+
+No issues found beyond those already in P3-C1 and P3-C2.
+
+## Part 3 CEO Section 6, tests
+
+The additions' tests were approved with them (D52 to D56: `TodayCardTests`, `LearningTests`, `NotifierActionTests`, `WatchAnswerTests`, an `IntensityTests` case, the fixture), at D48's depth. The corrections add three: the demo reset forgets the new kinds and skips (C3-S1-1), Undo with a held tap (C3-S4-1), a double skip (C3-S4-2).
+
+```
+NEW                                   UNIT                                 EDGE / FAILURE
+"Hard twice" card (D52)               TodayCardTests: two Hard → card      one Hard, Apple's estimate, already eased → no card; save fails → retry
+"Not today" reminder (D53)            NotifierActionTests: action → skip   stale item; save fails; P11 categories unchanged
+"Skipped twice" card (D54)            TodayCardTests + LearningTests       undone skips don't count; Not now; Bring back; Forget
+learned skip, harness (D54)           fixture (node + pytest)              left off + length on one day; golden weeks unchanged (P14)
+Watch skip (D55)                      WatchAnswerTests                     stale item; P10 line unchanged
+Shorter guesses (D56)                 IntensityTests                       no guess → length only
+demo reset (C3-S1-1)                  LearningTests demo case              a new day forgets every kind and every skip
+Undo ordering (C3-S4-1)               a held-tap fake memory               release after Undo → no tap
+double skip (C3-S4-2)                 AppModel test                        one action, one tap
+```
+
+The 2 a.m. test: a week with a skip, a learned length and a learned skip on different days gives the right plan, calendar and reminders, and the agent books no comeback. The hostile test: skip from the reminder while the sheet is open. Flakiness: none time-based beyond the story clock, which tests set.
+
+## Part 3 CEO Section 7, performance
+
+No issues found. The offers count at most 4 weeks of ratings (tens) and the stored skips returned by the `memoryDraft` call each tick already makes; the Shorter guesses run `Intensity.guess` twice when the sheet opens.
+
+## Part 3 CEO Section 8, observability
+
+- Logs: each rescue in Section 2 logs in the memory or notification category with the plan item id, never the person's data.
+- What says it works: `preference_learned` by reason (D49), now including "too long", "too hard" and "not today" (Leave them off); `recommendation_declined` with `not_today`; the Watch skip as `watch_action` with the fixed word "skip" (the existing event, `AnalyticsEvent.swift:32`).
+- What says it's broken: the fixture and golden weeks in CI; a demo rehearsal.
+- No new dashboard, alert or runbook: the features are local to the phone.
+
+No issues found.
+
+## Part 3 CEO Section 9, deployment and rollout
+
+- No server migration. The app ships through TestFlight; the harness copy deploys with the harness and reads only lines it recognises, so either order is safe.
+- No feature flag: every change needs the person's tap, and each has a way back (Undo, Put it back, Bring back, Forget).
+- Post-deploy check: the recorded simulator demo (T38) and one real-person week on a device: skip, Shorter with "Usually", the reminder's Not today.
+
+No risks beyond the ordinary.
+
+## Part 3 CEO Section 10, long-term trajectory
+
+- Debt: one more ending in the answer grammar and a hand-synced activity map in Python, both pinned by the fixture (P3-A3).
+- Reversibility: 4/5. Every learned change can be forgotten; a skip can be undone until it starts; the one-way part is analytics already sent.
+- Next: the outcomes report (step 2) reads the stored answers and skips; drift sentences ("your Wednesday runs have felt easy lately") follow the same ask-once pattern as C3-X1.
+- Platform: the ask-once offer card (C3-X1, C3-X3) is the reusable piece for later suggestions.
+
+## Part 3 CEO Section 11, design and UX
+
+```
+ Today ─tap row─► change sheet ─Shorter 25 min─► "Is 45 min usually too long…?" ─Yes─► confirmation ─Done─► row "Changed"
+                       │                                               └─Just this once─► row "Changed" (this week)
+                       ├─Keep it easy─► question ─► row "usually hard, kept easy"
+                       └─Skip this one─► sheet closes ─► card "Skipped" + Undo, muted "Skipped" row ─tap─► Put it back
+ Lock Screen reminder ─Not today─► (no app) skip ─► next open: card + row
+ Today card "Hard twice" ─Keep them easy─► learned ease on every matching week | Not now ─► card gone
+ Today card "Skipped twice" ─Leave them off─► learned skip rows | Not now ─► card gone
+```
+
+| FEATURE | LOADING | EMPTY | ERROR | SUCCESS | PARTIAL |
+| --- | --- | --- | --- | --- | --- |
+| Shorter | — | no Shorter group (nothing ≥15 min shorter) | "Couldn't save that." + Try again | confirmation | no guess → length only |
+| Skip | — | — | logged; the skip stands | card + muted row | — |
+| Offer cards | — | no card | "Couldn't save that." + Try again | thank-you, then gone | — |
+| Watch skip | — | no Evergreen workout today → no button | stale → nothing | the line updates | — |
+
+- DESIGN.md fit: the two offer cards are question cards (SF Pro headline, ghost buttons, stacked at accessibility sizes) and sit last in the stack after the effort card (learning today-multiple-cards-ok); the skipped row is muted with no red; no accent or General Sans anywhere new: these are the person's choices.
+- Accessibility: the skipped row reads "Thursday's run, skipped. Double-tap to put it back."; the Watch button is at least 44pt.
+- Consider running /plan-design-review for a deep design review of this plan before implementation (not installed here). After implementation, run /design-review on the build.
+
+No issues needing a decision.
+
+## Part 3 CEO outside voice and TODO choices
+
+- Outside voice: codex, unavailable (not installed); the native fallback was not started, because subagents start only when the founder asks. No completed external review.
+- TODO choices: none remaining. Every proposal was accepted into Part 3; nothing was deferred.
+
+## Part 3 CEO NOT in scope
+
+- Deferred: none.
+- Rejected: none.
+- Still out of scope from the eng review: retracting one analytics event on Undo (D47), teaching "too short" or "harder", XCUITest flows (D48), asking "Usually?" after a single skip (only the two-skip card asks, D54), the outcomes report (step 2).
+
+## Part 3 CEO what already exists
+
+- The person's ratings (`EffortRating`, `AppModel.rated`, Part 2): reused for the "Hard twice" offer.
+- The question card pattern (`PainCheckInCard`, `EffortCard`): reused for both offer cards.
+- The reminder 30 minutes before (`Notifier.scheduleReminders`) and the Lock Screen action machinery (`NotificationAction`): extended with one category.
+- The Watch answer path (`WatchAnswer`, `WatchLink` with `transferUserInfo`, `handleWatchAnswer`): extended with one answer kind.
+- `Intensity.guess`: reused for Shorter's lengths.
+- The answer grammar, `memoryDraft`, the learned-action reconcile and the shared fixture (Parts 1 and 3): extended with ", left off" and a skip.
+
+## Part 3 CEO dream state delta
+
+Part 3 with D52 to D56 reaches most of the 12-month ideal: the week now fits from what the person says before a workout (the sheet), how it felt after (two Hard ratings offer "keep it easy") and what they do (two skips offer "leave it off"); they can answer from the Lock Screen and the Watch; every change shows with Forget. Still ahead: weekly drift sentences and the plan setting an intended intensity per session (the outcomes report, step 2), and offers that cover more than one weekday at a time.
+
+## Part 3 CEO error and rescue registry
+
+Section 2's two tables are the registry: 8 codepaths, 7 failure kinds, all rescued; 0 critical gaps.
+
+## Part 3 CEO failure modes registry
+
+```
+  CODEPATH              | FAILURE MODE                      | RESCUED? | TEST? | USER SEES?              | LOGGED?
+  ----------------------|-----------------------------------|----------|-------|-------------------------|--------
+  skip (3 entry points) | tap not stored                    | Y        | Y     | the skip                | Y
+  skip                  | done twice                        | Y        | Y     | one skip                | N (no-op)
+  reminder / Watch skip | stale item                        | Y        | Y     | nothing changes         | Y
+  Undo of a skip        | forget fails                      | Y        | Y     | the workout back        | Y
+  Undo of a skip        | forget before the tap lands       | Y        | Y     | the workout back        | N
+  offer cards           | answer refused                    | Y        | Y     | "Couldn't save that."   | Y
+  offer cards           | memory call fails                 | Y        | Y     | no card                 | Y
+  demo reset            | new kinds survive a new day       | Y        | Y     | the scripted demo       | N
+  learned skip          | harness copy drifts               | Y        | Y     | nothing (CI fails)      | —
+  Shorter guesses       | no guess for a length             | Y        | Y     | the length only         | N
+```
+
+0 critical gaps.
+
+## Part 3 CEO scope expansion decisions
+
+- Accepted: C3-X1 "Hard twice" offer (D52), C3-X2 reminder "Not today" (D53), C3-X3 "Skipped twice" offer and learned skip (D54), C3-X4 Watch "Not today" (D55), C3-X5 Shorter's guesses (D56).
+- Deferred: none.
+- Skipped: none.
+- Full record: `~/.gstack/projects/jonathangoldsmith-TrackerPlusPlus/ceo-plans/2026-12-12-learning-loop-part3.md`.
+
+## Part 3 CEO diagrams
+
+System architecture, the item's state machine and data flow with shadow paths are in Sections 1 and 4; the error flow is Section 2's tables; the user flow is Section 11.
+
+```
+ DEPLOYMENT SEQUENCE                         ROLLBACK
+ 1. memory-agent + bundle (T34, T43)         app broken ─► expire the TestFlight build, re-ship the last one
+ 2. harness copy + fixture (T36, T44)        harness broken ─► redeploy the last harness; an old harness ignores
+ 3. app build on TestFlight (T31 to T35,       the new endings, so the preview just shows no learned change
+    T40 to T42, T45, T46)                    memory lines with new endings stay; an older app can't read them,
+ 4. recorded demo (T38), privacy (T39)         so never ship an app older than its bundle (one artifact, one build)
+```
+
+## Part 3 CEO stale diagram audit
+
+- "The loop" (near the top): updated on 2026-12-10 for D10; it now lacks the two offer cards and the reminder and Watch entry points. Noted here; the build's docs task (T33, T39) updates DESIGN.md, and the loop diagram is redrawn then.
+- The Part 2 architecture diagrams: accurate for Part 2.
+- The Part 3 eng review's architecture diagram: accurate for D41 to D49; Section 1 above extends it.
+
+## Part 3 CEO implementation tasks
+Synthesized from this review's accepted scope and findings, after the eng review's T31 to T39. Effort ratios assumed: features about 30x, tests about 50x, bug fix with regression about 20x (human ÷ CC).
+
+- [x] **T40 (P1, human: ~1.5d / CC: ~45min)** — app — The two offer cards: "Hard twice" (D52) and "Skipped twice" (D54), one card view, offers from one place, Not now per persona and weekday+activity
+  - Surfaced by: 0G — C3-X1, C3-X3
+  - Files: `app/Evergreen/Model/AppModel+Learning.swift`, `app/Evergreen/Model/AppModel+Today.swift`, `app/Evergreen/Model/TodayCard.swift`, `app/Evergreen/Views/Today/TodayView.swift`, a new offer card view beside `EffortCard.swift`
+  - Verify: `TodayCardTests`, `LearningTests`
+- [x] **T41 (P1, human: ~4h / CC: ~15min)** — app notifications — "Not today" on the workout reminder
+  - Surfaced by: 0G — C3-X2
+  - Files: `app/Evergreen/Notifications/NotificationAction.swift`, `Notifier.swift`, `app/Evergreen/Model/AppModel+Notes.swift`
+  - Verify: `NotifierActionTests` (P11 unchanged)
+- [x] **T42 (P1, human: ~1d / CC: ~30min)** — Watch — "Not today" under the next Evergreen workout
+  - Surfaced by: 0G — C3-X4
+  - Files: `app/WatchShared/WatchAnswer.swift`, `app/WatchShared/WatchState.swift`, `app/EvergreenWatch/WatchHomeView.swift`, `app/Evergreen/Model/AppModel+Watch.swift`
+  - Verify: `WatchAnswerTests`, the Watch simulator (P10 unchanged)
+- [x] **T43 (P1, human: ~1d / CC: ~30min)** — memory-agent — ", left off" ending, a skip in `memoryDraft`'s change, the two-skip counts, forgetting it
+  - Surfaced by: 0G — C3-X3
+  - Files: `memory-agent/src/store/facts.mjs`, `memory-agent/src/memory/usual-times.mjs`, `memory-agent/src/phone/entry.mjs`, the bundle, `memory-agent/docs/PREFERENCE.md`
+  - Verify: `cd memory-agent && node --test`
+- [x] **T44 (P1, human: ~4h / CC: ~15min)** — harness — Drop a session that is left off; fixture cases
+  - Surfaced by: 0G — C3-X3, D4
+  - Files: `harness/harness/recommend/workouts.py`, `contract/fixtures/preferences.json`, `harness/tests/test_workouts.py`
+  - Verify: `uv run --directory harness --frozen pytest -q`, `node --test`; golden weeks unchanged (P14)
+- [x] **T45 (P2, human: ~2h / CC: ~10min)** — app views — Shorter's lengths show their own guess
+  - Surfaced by: 0G — C3-X5
+  - Files: `app/Evergreen/Views/Today/ChangeWorkoutSheet.swift`
+  - Verify: an `IntensityTests` case; the sheet in the simulator
+- [x] **T46 (P1, human: ~4h / CC: ~20min)** — app — The corrections: the demo reset forgets every new kind and every skip; Undo awaits the skip's tap; a double skip is a no-op
+  - Surfaced by: Sections 1 and 4 — C3-S1-1, C3-S4-1, C3-S4-2
+  - Files: `app/Evergreen/Model/AppModel+Learning.swift`, `app/Evergreen/Model/AppModel.swift`
+  - Verify: `LearningTests` demo case, a held-tap fake memory test, a double-skip test
+
+T38's recorded demo also shows the reminder's Not today, both offer cards and the Watch button; T33 also adds the offer cards and the skipped row to DESIGN.md.
+
+## Part 3 CEO unresolved decisions
+
+None. Two answers went against the recommendation and are recorded as given: D51 (Scope expansion, recommended Scope reduction) and D55 (the Watch button, recommended Skip).
+
+## Part 3 CEO completion summary
+
+```
+  +====================================================================+
+  |            MEGA PLAN REVIEW — COMPLETION SUMMARY                   |
+  +====================================================================+
+  | Mode selected        | SCOPE EXPANSION                             |
+  | System Audit         | branch = plan doc only; no open PRs; Part 2 |
+  |                      | CEO ideal assigned "too hard gets easier"   |
+  | Step 0               | D51 expansion; D52-D56 accepted; D57 docs   |
+  | Section 1  (Arch)    | 1 issue found (C3-S1-1)                     |
+  | Section 2  (Errors)  | 8 error paths mapped, 0 GAPS                |
+  | Section 3  (Security)| 0 issues found, 0 High severity             |
+  | Section 4  (Data/UX) | 9 edge cases mapped, 0 unhandled (2 fixes)  |
+  | Section 5  (Quality) | 0 issues found                              |
+  | Section 6  (Tests)   | Diagram produced, 3 gaps (now tasks)        |
+  | Section 7  (Perf)    | 0 issues found                              |
+  | Section 8  (Observ)  | 0 gaps found                                |
+  | Section 9  (Deploy)  | 0 risks flagged                             |
+  | Section 10 (Future)  | Reversibility: 4/5, debt items: 2           |
+  | Section 11 (Design)  | 0 issues                                    |
+  +--------------------------------------------------------------------+
+  | NOT in scope         | written (5 items)                           |
+  | What already exists  | written                                     |
+  | Dream state delta    | written                                     |
+  | Error/rescue registry| 8 rows, 0 CRITICAL GAPS                     |
+  | Failure modes        | 10 total, 0 CRITICAL GAPS                   |
+  | TODOS.md updates     | 0 items proposed                            |
+  | Scope proposals      | 5 proposed, 5 accepted (EXP)                |
+  | CEO plan             | written                                     |
+  | Outside voice        | codex, unavailable (not installed)          |
+  | Lake Score           | N/A (no completeness-scored questions)      |
+  | Diagrams produced    | 7 (architecture, state, data flow, error,   |
+  |                      | user flow, deployment, rollback)            |
+  | Stale diagrams found | 1 ("The loop")                              |
+  | Unresolved decisions | 0                                           |
+  | Reality rows         | 7/7 rows (PLAN_REALITY), 0 unverified (Part |
+  |                      | 3's own; the check counts 2 from earlier)   |
+  +====================================================================+
+```
+
+# Part 3 eng re-review record (2026-12-12)
+
+Target: the Part 3 CEO review's additions, changes 20d to 20h (D52 to D56), tasks T40 to T46 and the corrections C3-S1-1, C3-S4-1 and C3-S4-2 (scope gate B, a named plan). Asked for by the founder in D58. Report file: this document. D41 to D49 and D51 to D57 are approved.
+
+## Re-review scope challenge (Part 3 additions)
+
+- What already exists: the person's ratings and `RatedBy` (Part 2); the question card pattern (`PainCheckInCard`, `EffortCard`); `TodayUrgency` (`app/Evergreen/Guardrail/TodayUrgency.swift:6`); reminders and `NotePayload`, which gained `workoutId` for Part 2's Lock Screen ask (`NotePayload.swift:11`); the Watch answer queue (`transferUserInfo`, `WatchLink.swift:23`); `Intensity.guess`; the answer grammar and the fold (`feedback.mjs:281`).
+- Complexity [estimated]: about 22 files (15 app, 5 memory-agent, `workouts.py`, the fixture) and docs, 1 new type (the offer card view; one type per file, `app/README.md:13`). Over the gate.
+- Search: no new pattern. TODOS.md: nothing blocks. Distribution: no new artifact.
+- Prior learnings applied: demo-reset-forgets-only-usual-times (9/10, 2026-12-12), memory-actor-task-order (8/10, 2026-12-12), action-card-needs-item-in-plan (9/10, 2026-12-12).
+- Scope record: feature answers: none proposed (each addition approved in D52 to D56); structure: A, Original arrangement (D60, 2026-12-12); accepted scope: changes 20d to 20h, T40 to T46 and the three corrections, about 22 files [estimated] and 1 new view; pending remedies: R-P3-9.
+- Scope Challenge result: scope accepted as-is.
+
+## Re-review reality rows (Part 3 additions)
+
+- REALITY: premise-table pass 8 premises (the fold's limits, the fold keeping only picked times, `NotePayload.workoutId`, `TodayUrgency`'s order, the Watch queue, the one-type rule, `forgetStaleDemoLearning`, the `MemoryEngine` actor); unverified=0 `memory-agent/src/store/derive.mjs:5`
+- REALITY: already-done pass `origin/main` is still at #55 `memory-agent/src/store/feedback.mjs:281`
+- REALITY: surface-check pass no new command or route `app/Evergreen/Notifications/NotePayload.swift:11`
+- REALITY: binding-decisions finding D42, D44 and D54 promise "from now on", but the fold drops those answers after 30 newer outcomes (P3-R1) `memory-agent/src/store/feedback.mjs:289`
+- REALITY: numbers pass FEEDBACK_KEEP 30 and SHOWN_TAPS 5 [measured: `memory-agent/src/store/derive.mjs:5`]; file counts [estimated] `memory-agent/src/store/derive.mjs:6`
+- REALITY: deferred-asks pass no linked issue `docs/designs/evergreen-learning-loop.md:12`
+- REALITY: pr-count pass one pull request (D3) `docs/designs/evergreen-learning-loop.md:14`
+
+## Re-review findings (Part 3 additions)
+
+- P3-R1 `[CRITICAL] (confidence: 9/10) memory-agent/src/store/feedback.mjs:289` — `const usual = new Map(entries.map(...).filter(([, t]) => t?.picked)...)`: when the feedback file passes 30 outcomes (`FEEDBACK_KEEP`, `derive.mjs:6`), the fold keeps the latest 5 taps of each reason and the latest picked-time answer per weekday and hour, and folds the rest into a count. A length, easy or left-off answer older than that is folded away, and its learned change silently disappears; D46's stored skips make the file fill faster. Correction required by D42, D44 and D54 ("from now on"): the fold also keeps the latest answer of each kind (", cut to", ", kept easy", ", left off") per weekday and activity. Test: a store with one length answer and 31 later outcomes still drafts the cut. In change 17.
+- P3-R2 `[INFORMATIONAL] (confidence: 8/10) app/Evergreen/Contract/Contract.swift:50` — `enum RatedBy: String, Codable { case person, apple }`: "the person's own 'Hard'" (D52) means a rating by the person, in Evergreen or in Apple Fitness (`RatedBy.person`), in the hard band (7 or over, D33); Apple's estimates never count. Clarification of D52, in change 20d.
+- P3-R3 `[INFORMATIONAL] (confidence: 8/10) memory-agent/src/store/facts.mjs:147` — `slotText(weekday, hour)`: an answer line needs an hour, and the offer cards have no planned slot. The card's answer uses the start hour of the latest rated (C3-X1) or skipped (C3-X3) workout; the rule ignores it (D43). Correction, in changes 20d and 20f.
+- P3-R4 `[INFORMATIONAL] (confidence: 8/10) app/Evergreen/Notifications/NotePayload.swift:11` — the reminder's "Not today" needs the plan item: `NotePayload` gains `planItemId`, as it gained `workoutId` for Part 2. Correction, in change 20e.
+- P3-R5 `[INFORMATIONAL] (confidence: 8/10) app/Evergreen/Guardrail/TodayUrgency.swift:6` — the offer cards need a place in the order: `TodayUrgency` gains `offer` after `effort`, and `TodayCard` an `offer` case. Correction, in change 20d.
+- P3-R6 `[INFORMATIONAL] (confidence: 7/10) app/Evergreen/Model/AppModel+Learning.swift:143` — the offers' Not now state (kept per persona) must also clear on a demo's new day, with C3-S1-1. Correction.
+- P3-R7 `[INFORMATIONAL] (confidence: 7/10) app/WatchShared/WatchState.swift:10` — the Watch's "Not today" needs the next Evergreen workout's plan item id in `WatchState`, which the widgets also decode (P2-R5); an optional field keeps older encoded states readable. Correction, in change 20g.
+
+## Re-review decision ledger (Part 3 additions)
+
+### R-P3-9: the additions' regression contract
+Finding: test review, CRITICAL, confidence 8/10, reviewer: eng re-review (Part 3 additions). The additions change behavior people already rely on: Today's card stack (`TodayCard.swift`, `TodayUrgency.swift:6`), the reminder notifications (`Notifier.swift:53`), the notification categories (`NotificationAction.swift:61`), the Watch's home screen and answers (`AppModel+Watch.swift:67`, `WatchState.swift:10`), the memory's fold (`feedback.mjs:281`) and the harness's sessions (`workouts.py:198`).
+Plan baseline: D39 (approved) preserves P9 to P12; D48 (approved) preserves P4 and P13 to P17 with I10 to I15; D52 to D56 (approved) name a test for each addition. Nothing preserves the reminders' content and timing or the fold's existing behavior.
+Runtime evidence: `TodayCardTests`, `NotifierActionTests`, `WatchAnswerTests`, `WidgetTests`, `store-feedback.test.mjs` and the golden weeks cover today's behavior; none asserts it against the additions.
+Comparison grid:
+
+| Choice | Current | A | B |
+| --- | --- | --- | --- |
+| R-P3-9 the additions' contract | P9 to P11 (D39) and the additions' named tests | P9 to P11 carried, P18 and P19 preserved, I16 to I21 intended, each with a unit test at its owner; the PR's recorded demo shows both cards, the reminder's Not today and the Watch button | the same, plus XCUITest flows for both offer cards and a reminder action |
+| D39, D48 contracts | approved | carried | carried |
+| D52 to D56, D60 | approved | unchanged | unchanged |
+
+Preserve:
+- P9 (D39, carried). With nothing to ask, Today shows exactly today's cards. Assert: no offer card without two of the person's "Hard" ratings or two stood skips for one weekday and activity.
+- P10 (D39, carried). With no guess, the Watch and widget line is today's; the run answers are unchanged. Assert: `WatchState.Run.line` and the run answers as before; no "Not today" without an Evergreen workout today.
+- P11 (D39, carried). The morning check, pain, swap and effort categories are unchanged. Assert: `fixedCategories` keeps their identifiers and actions.
+- P18. Reminders keep their text, their timing (30 minutes before) and their identifiers; only a category is added. Assert: `scheduleReminders` gives the same requests as before apart from the category.
+- P19. The fold keeps Part 1's picked-time lines and its limits (30 outcomes, 5 per reason) as before. Assert: today's fold tests pass unchanged.
+
+Intended changes:
+- I16. Two of the person's own "Hard" ratings in a row for one weekday and activity within 4 weeks show the offer card; Keep them easy gives a learned ease (D52, P3-R2).
+- I17. The reminder's Not today skips the workout (D53).
+- I18. Two stood skips show the offer card; Leave them off gives a learned skip, and the harness drops the session (D54).
+- I19. The Watch's Not today skips the workout (D55).
+- I20. Shorter's rows show the guess at that length (D56).
+- I21. The fold also keeps the latest length, easy and left-off answer per weekday and activity (P3-R1).
+
+Question D61:
+D61 — What must stay the same when the CEO additions ship, and how deeply should their flows be tested?
+
+Project: Evergreen learning loop, Part 3 (docs/designs/evergreen-learning-loop.md, branch claude/upbeat-clarke-3b124c).
+
+ELI10: Your five additions touch things people already use: Today's cards, the reminder before each workout, the notification buttons, the Watch, and how the memory tidies old answers. We list what must not change (P9 to P11 carried from Part 2, plus P18 for the reminders and P19 for the memory's tidying), what is meant to change (I16 to I21), and a test for each. I21 is the fix for a problem this review found: without it, a "from now on" answer would quietly stop working after about 30 newer answers. One choice is yours: fast unit tests at each owner, or also slower UI tests that tap through the two offer cards and a reminder.
+
+Stakes: without the list, a change to Today, the reminders or the memory could ship unnoticed. UI tests catch tap and layout problems unit tests miss, but they are slower and more brittle; the recorded demo already shows the flows.
+
+Recommendation: A because each flow ends in one owner (the offers, `skip`, the fold) that unit tests cover fully, it matches your D39 and D48 choices, and the recorded demo shows the screens.
+
+Pros / cons:
+A) ✅ the full contract with fast, stable tests ✅ the same depth as D39 and D48 ✅ the demo covers the visible flows ❌ a tap or layout bug on the new cards is caught only on screen
+B) ✅ the same, plus taps through the real cards and a notification ❌ slower, more brittle tests ❌ about 1.5 hours more to build
+
+Net: A protects every promise with tests that stay green for the right reasons.
+
+Completeness: A 9/10 (every line unit-tested, flows shown in the demo), B 10/10 (every line tested, flows also driven by UI tests).
+Header: Regression
+Options:
+A) Approve, unit tests (recommended)
+Carry P9 to P11, preserve P18 and P19, accept I16 to I21, each with a unit test at its owner, on top of D39 and D48. The PR's recorded demo shows both offer cards, the reminder's Not today and the Watch button. Human ~1 day / CC ~40 min. Low risk.
+B) Approve, add UI tests
+The same contract, plus XCUITest flows for both offer cards and a reminder's Not today. Human ~2.5 days / CC ~2h. Low risk; a slower suite and more upkeep.
+
+State: approved
+Actual answer: A) Approve, unit tests (D61, 2026-12-12)
+Accepted scope: carry P9 to P11 (D39), preserve P18 (reminders' text, timing and identifiers) and P19 (the fold's picked-time lines and limits), accept I16 to I21, each with a unit test at its owner, on top of D39 and D48. The PR's recorded demo shows both offer cards, the reminder's Not today and the Watch button.
+History: none
+
+
+Approval readiness: PASS. Checked the scope record (D60, A, Original arrangement) and R-P3-9 (D61, A). D52 to D56 and D57 carry forward; P3-R1 to P3-R7 are corrections the approved answers need (D42, D44, D52 to D55, D54 for P3-R1; S11 with C3-S1-1 for P3-R6).
+
+## Re-review architecture (Part 3 additions)
+
+```
+ ratings (RatedBy.person, ≥7) ──┐                                  ┌─► Keep them easy ─► ", kept easy" ─► learned ease
+                                ├─► offers (AppModel+Learning) ─► offer card (TodayUrgency.offer)
+ stood "not today" taps ────────┘    (from memoryDraft's counts)   └─► Leave them off ─► ", left off" ─► learned skip
+ reminder action (NotePayload.planItemId) ──┐
+ Watch answer (WatchState plan item id) ────┼─► AppModel.skip ─► one skip, one tap (C3-S4-2)
+ change sheet ──────────────────────────────┘
+ foldOld ─► keeps the latest picked time per weekday+hour AND the latest cut / easy / left-off per weekday+activity (P3-R1)
+```
+
+- Design-twice: no new module or boundary; the offer card is one new view in the existing card stack.
+- Red flags: hand-synced list (the activity map in Python, P3-A3) gains the left-off cases in the fixture; split ownership none (the offers read the memory, the memory owns the answers); information leakage none (the eased and skipped signals are action kinds).
+- Production failures per new path: in the Part 3 CEO review's Section 2 (all rescued); plus the fold (P3-R1, now kept) and a stale Watch state (P3-R7, optional field).
+
+Dispositions: P3-R1 to P3-R7 accepted as corrections; no choice.
+
+## Re-review code quality (Part 3 additions)
+
+- One offer card view with two sets of words, its offers computed in one place, like `PainCheckInCard` and `EffortCard`. The fold's "keep the latest per key" grows from one map (picked times) to one map per kind with the same shape; keep it one helper rather than four copies.
+
+No issues needing a decision.
+
+## Re-review test review (Part 3 additions)
+
+```
+CODE PATHS                                              USER FLOWS
+[+] offers (AppModel+Learning)                          [+] Offer cards
+  ├── [GAP] two person Hard → offer; Apple est. → none    ├── [GAP] Keep them easy → learned ease next week
+  ├── [GAP] two stood skips → offer; undone → none        ├── [GAP] Leave them off → learned skip, Bring back, Forget
+  └── [GAP] Not now until two more; demo reset clears     └── [GAP] Not now → gone until two more
+[+] foldOld keeps answers per kind (P3-R1) [GAP]         [+] Not today from elsewhere
+[+] reminder category, NotePayload.planItemId [GAP]       ├── [GAP] Lock Screen → skip; stale reminder → nothing
+[+] WatchAnswer skip, WatchState id [GAP]                 └── [GAP] Watch → skip; P10 line unchanged
+[+] harness: left-off session dropped (fixture) [GAP]   [+] Shorter guesses [GAP]
+[+] P9 cards, P11 categories, P18 reminders, P19 fold   [★★ TESTED, existing suites, to stay green]
+
+COVERAGE: 4/17 paths tested (existing behavior only)  |  Code paths: 1/7  |  User flows: 3/10
+QUALITY: ★★:4  |  GAPS: 13 (0 E2E, 0 eval)
+```
+
+Where the tests go: `TodayCardTests` and `LearningTests` (offers, cards, learned skip, demo reset), `store-feedback.test.mjs` (the fold, P19), `NotifierActionTests` (the reminder, P11, P18), `WatchAnswerTests` and `WidgetTests` (P10, P3-R7), `preferences-fixture.test.mjs` with `test_workouts.py` (left off), `IntensityTests` (Shorter guesses). Value cards: in the test plan artifact (the gstack project folder, `*-claude-upbeat-clarke-3b124c-eng-review-test-plan-20261212-175314.md`). LLM scope: unchanged. Tests made obsolete: none. Regression contract: R-P3-9 (D61).
+
+## Re-review performance (Part 3 additions)
+
+No issues found. The fold keeps at most one extra line per weekday, activity and kind (7 × a few activities × 3 kinds); the offers read tens of ratings and the counts `memoryDraft` already returns.
+
+## Re-review closing (Part 3 additions)
+
+- Outside voice: codex, unavailable (not installed); native fallback not started (subagents start only when the founder asks).
+- TODO choices: none.
+- NOT in scope: unchanged from the Part 3 CEO review.
+- Failure modes: 0 critical gaps (the fold's silent loss is now kept, P3-R1, with a test).
+- Parallelization: lane A memory-agent (T43, T47) → harness (T44); lane B app (T40 to T42, T45, T46); `AppModel+Learning.swift` is shared by T40 and T46, so those go one at a time.
+
+## Re-review implementation tasks (Part 3 additions)
+
+T40 to T46 carry forward with the corrections folded in (P3-R2 to P3-R7 into T40, T41, T42 and T46). New:
+
+- [x] **T47 (P1, human: ~3h / CC: ~15min)** — memory-agent — The fold keeps the latest length, easy and left-off answer per weekday and activity
+  - Surfaced by: re-review — P3-R1 (`feedback.mjs:289`)
+  - Files: `memory-agent/src/store/feedback.mjs`, `memory-agent/tests/store-feedback.test.mjs`
+  - Verify: a store with one length answer and 31 later outcomes still drafts the cut; today's fold tests unchanged (P19)
+- [x] **T48 (P1, human: ~1d / CC: ~40min)** — tests — The additions' regression contract: P9 to P11 carried, P18, P19, I16 to I21
+  - Surfaced by: R-P3-9 (D61)
+  - Files: `app/EvergreenTests/` (`TodayCardTests`, `LearningTests`, `NotifierActionTests`, `WatchAnswerTests`, `WidgetTests`, `IntensityTests`), `memory-agent/tests/`, `harness/tests/test_workouts.py`
+  - Verify: the iOS command in `app/README.md`, pytest, `node --test`
+
+## Re-review completion summary (Part 3 additions)
+
+- Step 0: Scope Challenge — scope accepted as-is (D60, Original arrangement).
+- Reality rows: 7/7 applicable rows emitted, 0 unverified premises of its own.
+- Architecture Review: 7 issues found (P3-R1 to P3-R7), 1 critical, all corrections.
+- Code Quality Review: 0 issues found.
+- Test Review: diagram produced, 13 gaps identified (tests not yet written); test plan artifact saved.
+- Performance Review: 0 issues found.
+- NOT in scope: written (unchanged). What already exists: written.
+- TODOS.md updates: 0 items proposed.
+- Failure modes: 0 critical gaps flagged.
+- Unresolved decisions: 0 in this review.
+- Outside voice: codex, unavailable (not installed; native fallback not started).
+- Parallelization: 2 lanes, 1 parallel / 1 sequential.
+- Lake Score: 0/1 (D61 picked the 9/10 option).
+
 ## GSTACK REVIEW REPORT
 
 | Review | Trigger | Why | Runs | Status | Findings |
 |--------|---------|-----|------|--------|----------|
-| CEO Review | `/plan-ceo-review` | Scope & strategy | 1 | CLEAR | 6 proposals, 6 accepted, 0 deferred |
-| Outside Review | codex, from `/plan-eng-review` and `/plan-ceo-review` | Independent 2nd opinion | 3 | unavailable | codex not installed; no completed external review |
-| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 2 | ISSUES OPEN (PLAN) | 15 issues, 0 critical gaps |
+| CEO Review | `/plan-ceo-review` | Scope & strategy | 2 | CLEAR | 5 proposals, 5 accepted, 0 deferred (Part 3, 2026-12-12); Part 2's run: 6 proposals, 6 accepted, 0 deferred |
+| Outside Review | codex, from `/plan-eng-review` and `/plan-ceo-review` | Independent 2nd opinion | 6 | unavailable | codex not installed; no completed external review |
+| Eng Review | `/plan-eng-review` | Architecture & tests (required) | 4 | ISSUES OPEN (PLAN) | 20 issues, 0 critical gaps (this run: the CEO additions) |
 | Design Review | `/plan-design-review` | UI/UX gaps | 0 | — | — |
 | DX Review | `/plan-devex-review` | Developer experience gaps | 0 | — | — |
 
-- **SCOPE OF THIS REPORT:** Part 2 on `learning-loop-part2`: the eng review (2026-12-08, D14 to D21), the CEO review (2026-12-09, D23 to D35, scope expansion) and the eng re-review of the additions (2026-12-09, D36 to D39). The re-review replaced D32's analytics event with the history route (D37) and made Forget delete Evergreen's Health samples (D38). Tasks T13 to T30.
-- **OUTSIDE COVERAGE:** codex, plan-review phase, unavailable for all three reviews: not installed. The native subagent fallback was not started, because this session starts subagents only when the founder asks. No second opinion exists for Part 2.
-- **DESIGN:** large UI scope; `/plan-design-review` is not installed.
-- **VERDICT:** CEO CLEARED. The eng review's open items are mapped to tasks T13 to T30 (the 15 test gaps are tests not yet written) — eng review required to clear after the build.
+- **SCOPE OF THIS REPORT:** Part 3 on `claude/upbeat-clarke-3b124c`: the eng review (2026-12-11, D41 to D49, T31 to T39), the CEO review (2026-12-12, SCOPE EXPANSION, D51 to D57, T40 to T46) and this eng re-review of the CEO additions (2026-12-12, D60 and D61, T47 and T48). The re-review found that the memory's fold would drop "from now on" answers for length, ease and left-off after 30 newer outcomes (P3-R1, now kept, T47). The Eng row's findings count this run only: Architecture 7, Code Quality 0, Performance 0, test gaps 13. Earlier runs are as recorded in their own sections above.
+- **OUTSIDE COVERAGE:** codex, plan-review phase, unavailable for all three Part 3 reviews: not installed. The native subagent fallback was not started, because subagents start only when the founder asks. No second opinion exists for Part 3.
+- **DESIGN:** UI scope (the change sheet, the skipped row, two offer cards, a Watch button); `/plan-design-review` was not run (not installed).
+- **VERDICT:** CEO CLEARED. Every Part 3 decision is approved (D41 to D61) and the open items are mapped to tasks T31 to T48 (the test gaps are tests not yet written) — eng review required to clear after the build.
 
 NO UNRESOLVED DECISIONS

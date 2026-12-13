@@ -41,6 +41,14 @@ final class AppModel {
     @ObservationIgnored let memory: MemoryEngine?
     /// The usual times the memory holds, for Your data and the change sheet (learning loop).
     var usualTimes: [MemoryEngine.Usual] = []
+    /// The length, kept-easy and left-off answers the memory holds (learning loop Part 3).
+    var learnedAnswers: [MemoryEngine.Answer] = []
+    /// The skips that stood in the last 4 weeks, for the two-skip question (D54).
+    var recentSkips: [MemoryEngine.SkipGroup] = []
+    /// Each skip's "not today" tap while it is being stored, so an Undo waits for it (C3-S4-1).
+    @ObservationIgnored var pendingSkipTaps: [String: Task<Void, Never>] = [:]
+    /// Bumped when the offers' Not now marks change, so Today redraws (they live in UserDefaults).
+    var offerMarksVersion = 0
     /// Where ratings go in Apple Health; tests pass a fake (learning loop D16, D38).
     @ObservationIgnored let effortStore: EffortHealthStore
     /// Each rated workout's effort, copied out of SwiftData like the records below.
@@ -200,8 +208,17 @@ final class AppModel {
 
     /// The pinned plan with every applied, not-undone action on top. Undoing an
     /// action just drops it from this replay.
-    var plan: [PlanItem] {
+    var plan: [PlanItem] { foldedPlan.plan }
+
+    /// The workouts a skip in effect took off the plan, as they were when skipped
+    /// (learning loop D45): Today lists them as muted rows that can be put back.
+    var skippedItems: [PlanItem] { foldedPlan.skipped }
+
+    /// The base plan with every applied, not-undone action replayed on top, and
+    /// what the skips took off it.
+    private var foldedPlan: (plan: [PlanItem], skipped: [PlanItem]) {
         var items = basePlan
+        var skipped: [PlanItem] = []
         for action in appliedActions where !isUndone(action) {
             guard let id = action.planItemId, let after = action.after else { continue }
             switch action.kind {
@@ -217,11 +234,16 @@ final class AppModel {
                 // Break-in runs leave the plan when their order is cancelled.
                 if let purchaseId = action.purchaseId, purchaseState(purchaseId)?.status == .cancelled { continue }
                 items.append(PlanItem(id: id, slot: after, points: action.points ?? StandInAgent.basePoints, source: .plan))
-            case .note, .purchaseOutcome:
+            case .skip:
+                // Off the plan, so off the calendar, the reminders, the Watch and the agent's snapshot:
+                // never a miss and never a comeback (P4).
+                if let index = items.firstIndex(where: { $0.id == id }) { skipped.append(items.remove(at: index)) }
+            case .ease, .note, .purchaseOutcome:
                 break
             }
         }
-        return (items + swapItems + returnItems).sorted { $0.slot.start < $1.slot.start }
+        return ((items + swapItems + returnItems).sorted { $0.slot.start < $1.slot.start },
+                skipped.sorted { $0.slot.start < $1.slot.start })
     }
 
     var todayPlan: [PlanItem] { plan.filter { calendar.isDate($0.slot.start, inSameDayAs: storyDay) } }
@@ -416,6 +438,8 @@ final class AppModel {
         if action.kind == .bookComeback, let after = action.after {
             upload(.comeback("undone", item: after, points: action.points, comebackId: action.id, at: Date(), calendar: calendar))
         }
+        // An undone skip also forgets its "not today" (D47), after the tap itself has landed (C3-S4-1).
+        if action.kind == .skip, !isLearned(action) { forgetSkipTap(of: action) }
         save()
         Task { await tick() }
     }
@@ -677,7 +701,7 @@ final class AppModel {
     func setClockMinutes(_ minutes: Int?) { run.clockMinutes = minutes }
 
     /// Appends an action to the log, after everything already applied.
-    private func record(_ action: AgentAction) {
+    func record(_ action: AgentAction) {
         let next = (run.actions.map(\.sequence).max() ?? -1) + 1
         let record = ActionRecord(action, sequence: next)
         context.insert(record)
@@ -692,17 +716,19 @@ final class AppModel {
     func reconcileLearned(_ wanted: [AgentAction], among items: [PlanItem]) -> Bool {
         var changed = false
         for item in items {
-            let want = wanted.first { $0.planItemId == item.id }
+            // A workout can carry a learned slot change, a learned ease and a learned skip at once (P3-A2).
+            let want = wanted.filter { $0.planItemId == item.id }
+            let ids = Set(want.map(\.id))
             let stale = run.actions.filter {
-                $0.planItemId == item.id && $0.actionId.hasPrefix(Self.learnedPrefix) && !$0.undone && $0.actionId != want?.id
+                $0.planItemId == item.id && $0.actionId.hasPrefix(Self.learnedPrefix) && !$0.undone && !ids.contains($0.actionId)
             }
             for record in stale {
                 run.actions.removeAll { $0 === record }
                 context.delete(record)
                 changed = true
             }
-            if let want, !run.actions.contains(where: { $0.actionId == want.id }) {
-                record(want)
+            for action in want where !run.actions.contains(where: { $0.actionId == action.id }) {
+                record(action)
                 changed = true
             }
         }

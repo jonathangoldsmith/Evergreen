@@ -17,12 +17,16 @@ enum NotificationAction: String, CaseIterable, Sendable {
     case effortEasy = "effort.easy"
     case effortModerate = "effort.moderate"
     case effortHard = "effort.hard"
+    /// "Not today" on the reminder before a workout: skips it without opening the app (learning loop D53).
+    case skipWorkout = "plan.skip"
 
     static let morningCheckCategory = "MORNING_CHECK"
     static let painCategory = "PAIN_CHECKIN"
     static let swapDoneCategory = "SWAP_DONE"
     /// "How hard was your 45-minute run?" after a workout with no rating of the person's own (learning loop D24).
     static let effortCategory = "EFFORT_ASK"
+    /// The reminder 30 minutes before a workout, with "Not today" (learning loop D53).
+    static let reminderCategory = "WORKOUT_REMINDER"
     /// One swap category per note, since its buttons name the sizes.
     static let swapCategoryPrefix = "SWAP-"
 
@@ -70,6 +74,7 @@ enum NotificationAction: String, CaseIterable, Sendable {
         UNNotificationCategory(identifier: effortCategory, actions: [
             action(.effortEasy, "Easy"), action(.effortModerate, "Moderate"), action(.effortHard, "Hard"),
         ], intentIdentifiers: []),
+        UNNotificationCategory(identifier: reminderCategory, actions: [action(.skipWorkout, "Not today")], intentIdentifiers: []),
         ]
     }
 

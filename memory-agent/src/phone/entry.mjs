@@ -2,10 +2,10 @@
 // none throws. The host sets `globalThis.memoryIO` first: the store's io object (docs/PHONE.md).
 //
 //   memoryRoll({ root, user, snapshot, now, mode? })                  -> { ok, mode, day, wrote }
-//   memoryTap({ root, user, recId, activityType, weekday, hour, action, reason?, picked?, now })  -> the store's tap result   (activityType is the HealthKit name; activity, the memory's own word, also works; picked is the time the person moved it to, "08:30")
-//   memoryForget({ root, user, what, ... })                           -> { ok }   what: recommendation | day | type | key | derived | preference | usual
+//   memoryTap({ root, user, recId, activityType, weekday, hour, action, reason?, picked?, cut?, easy?, off?, now })  -> the store's tap result   (activityType is the HealthKit name; activity, the memory's own word, also works; picked is the time the person moved it to, "08:30"; cut the length they cut it to, 25; easy and off are true for "kept easy" and "left off")
+//   memoryForget({ root, user, what, ... })                           -> { ok }   what: recommendation | day | type | key | derived | preference | usual | answer (kind: length | easy | off, weekday, activityType)
 //   memoryPlannerText({ root, user })                                 -> { ok, text, words, ... } or { ok: false, error }
-//   memoryDraft({ root, user, plan, busy, now, timeZone })            -> { ok, changes, learned }   changes: the plan rows a usual time moves; learned: the usual times
+//   memoryDraft({ root, user, plan, busy, now, timeZone })            -> { ok, changes, learned, answers, skips }   changes: the plan rows the answers change; learned: the usual times; answers: the length, easy and left-off answers; skips: the skips that stood in the last 4 weeks
 //   memoryFlush({ root, user })                                       -> { ok, events: [...] }   unsent Amplitude events, for the host to hand to the SDK
 //   memoryAck({ root, user, acked })                                  -> { ok, left }            acked: insert ids the SDK took; they leave the outbox
 //
@@ -14,7 +14,7 @@
 import { MemoryStore, recordFeedback, forgetRecommendation, forgetFactType, forgetFactKey, forgetDerived, forget } from '../store/index.mjs';
 import { rollDay } from '../memory/roll.mjs';
 import { plannerText } from '../memory/planner-text.mjs';
-import { usualTimes, forgetUsual, buildUsualDraft } from '../memory/usual-times.mjs';
+import { usualTimes, answersInEffect, recentSkips, forgetUsual, forgetAnswer, buildUsualDraft, ACTIVITY_TYPE, ACTIVITY_WORD } from '../memory/usual-times.mjs';
 import { buildEvent, opaqueId, newOutbox, loadOutbox, commitStaged, acknowledge, forgetDay, createIoStore } from '../amplitude/index.mjs';
 
 const open = (a) => {
@@ -41,6 +41,7 @@ const FORGET = {
   derived: (s, a) => forgetDerived(s, a.kind),
   preference: (s, a) => forget(s, 'preferences', a.prefix),
   usual: (s, a) => forgetUsual(s, a.weekday, a.hour),
+  answer: (s, a) => forgetAnswer(s, a.kind, a.weekday, ACTIVITY_WORD[a.activityType] ?? a.activity),
 };
 
 // The Amplitude outbox of this user, or null when the host gave no id secret and hmac (memory-only use).
@@ -52,9 +53,8 @@ const outboxOf = (store, a) => {
   if (!loaded.ok) throw new Error(loaded.error);
   return { outStore, outbox: loaded.outbox ?? newOutbox(a.user), host: { hmac: io.hmac, secret: io.idSecret } };
 };
-const EVENT_ACTIVITY = { run: 'Running', walk: 'Walking', cycle: 'Cycling', swim: 'Swimming', strength: 'TraditionalStrengthTraining', yoga: 'Yoga', hike: 'Hiking', row: 'Rowing', elliptical: 'Elliptical', hiit: 'HighIntensityIntervalTraining', pilates: 'Pilates', dance: 'Dance' };
-// The memory's word for a HealthKit activity: EVENT_ACTIVITY read the other way, plus HealthKit's second strength type.
-const ACTIVITY_WORD = { ...Object.fromEntries(Object.entries(EVENT_ACTIVITY).map(([word, type]) => [type, word])), FunctionalStrengthTraining: 'strength' };
+// The HealthKit name for an event's activity; the memory's own words and their reverse live with the answers' rule.
+const EVENT_ACTIVITY = ACTIVITY_TYPE;
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const stage = (out, args) => {
   const r = commitStaged(out.outStore, out.outbox, { ...args, host: out.host, source: 'phone' });
@@ -86,7 +86,10 @@ globalThis.memoryTap = (argsJson) => call(argsJson, (store, given) => {
   const events = [];
   if (a.action === 'accepted') events.push(buildEvent('recommendation_accepted', a.user, a.now, props, occ('accepted')));
   else if (a.reason) events.push(buildEvent('recommendation_declined', a.user, a.now, { ...props, reason: a.reason }, occ('declined')));
-  if (tap.promoted) events.push(buildEvent('preference_learned', a.user, a.now, { reason: a.reason, times_said: 2 }, opaqueId('occ', `${a.user}|learned|${a.reason}`, out.host)));
+  // One "Usually" answer is enough (D10): a tap that carries what the person picked is a learned preference (D49, D54).
+  // A plain skip ("not today" with no ending) is not. A repeat of the same answer stages nothing new.
+  const answered = a.picked || a.cut || a.easy === true || a.off === true;
+  if (answered && a.reason && !tap.duplicate) events.push(buildEvent('preference_learned', a.user, a.now, { reason: a.reason, times_said: 1 }, occ('learned')));
   return { ...tap, ...stage(out, { events }) };
 });
 globalThis.memoryForget = (argsJson) => call(argsJson, (store, a) => {
@@ -112,5 +115,15 @@ globalThis.memoryPlannerText = (argsJson) => call(argsJson, (store) => plannerTe
 globalThis.memoryDraft = (argsJson) => call(argsJson, (store, a) => {
   const known = usualTimes(store);
   if (!known.ok) return known;
-  return { ok: true, changes: buildUsualDraft({ plan: a.plan, busy: a.busy, usual: known.usual, now: a.now, timeZone: a.timeZone }), learned: known.usual };
+  const answers = answersInEffect(store);
+  if (!answers.ok) return answers;
+  const kept = { lengths: answers.lengths, easy: answers.easy, off: answers.off };
+  const withType = (x) => ({ ...x, activityType: ACTIVITY_TYPE[x.activity] ?? x.activity });
+  return {
+    ok: true,
+    changes: buildUsualDraft({ plan: a.plan, busy: a.busy, usual: known.usual, answers: kept, now: a.now, timeZone: a.timeZone }),
+    learned: known.usual,
+    answers: { lengths: kept.lengths.map(withType), easy: kept.easy.map(withType), off: kept.off.map(withType) },
+    skips: recentSkips(store, a.now).map(withType),
+  };
 });

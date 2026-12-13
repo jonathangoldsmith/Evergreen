@@ -21,6 +21,15 @@ struct WatchHomeView: View {
                     Text(link.state.inRangeSpoken)
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    // "Not today" for the next Evergreen workout (learning loop D55): the phone's skip.
+                    if let id = link.state.nextWorkoutId {
+                        if link.queued[id] != nil {
+                            Label("Will sync with your phone", systemImage: "iphone.and.arrow.forward")
+                                .font(.footnote)
+                        } else {
+                            Button("Not today") { link.answer(.skip, for: id) }
+                        }
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -1,5 +1,5 @@
 {
-  "about": "Usual times: a 'Usually' answer that carries the time the person picked, and the plan rows it moves. The phone's rule (memory-agent/src/memory/usual-times.mjs) and the harness's copy (harness/harness/recommend/workouts.py) both run every case. 'lines' are the answers in effect, as the memory writes them.",
+  "about": "Usual times and Part 3's answers: a 'Usually' answer carries what the person picked (a time; a length; kept easy; left off), and the plan rows it changes. The phone's rule (memory-agent/src/memory/usual-times.mjs) and the harness's copy (harness/harness/recommend/workouts.py) both run every case. 'lines' are the answers in effect, as the memory writes them; 'changes' are the rows that change, with 'easy' or 'skip' when the answer says so.",
   "now": "2026-11-23T09:00:00-08:00",
   "timeZone": "America/Los_Angeles",
   "cases": [
@@ -355,6 +355,371 @@
           "id": "wed",
           "start": "2026-11-25T08:30:00-08:00",
           "end": "2026-11-25T09:15:00-08:00"
+        }
+      ]
+    },
+    {
+      "name": "a length answer cuts that weekday's run at any hour",
+      "taps": [
+        {
+          "recId": "rec_00000101",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_long",
+          "now": "2026-11-11T12:00:00.000Z",
+          "cut": 25
+        }
+      ],
+      "lines": [
+        "Declined 1 run suggested for Wed 07:00 as too long, cut to 25 min (recommendation rec_00000101)"
+      ],
+      "busy": [],
+      "plan": [
+        {
+          "id": "wed",
+          "activity": "Running",
+          "start": "2026-11-25T18:00:00-08:00",
+          "end": "2026-11-25T18:45:00-08:00"
+        }
+      ],
+      "changes": [
+        {
+          "id": "wed",
+          "start": "2026-11-25T18:00:00-08:00",
+          "end": "2026-11-25T18:25:00-08:00"
+        }
+      ]
+    },
+    {
+      "name": "a length answer leaves a run already that short alone",
+      "taps": [
+        {
+          "recId": "rec_00000102",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_long",
+          "now": "2026-11-11T12:00:00.000Z",
+          "cut": 25
+        }
+      ],
+      "lines": [
+        "Declined 1 run suggested for Wed 07:00 as too long, cut to 25 min (recommendation rec_00000102)"
+      ],
+      "busy": [],
+      "plan": [
+        {
+          "id": "wed",
+          "activity": "Running",
+          "start": "2026-11-25T07:00:00-08:00",
+          "end": "2026-11-25T07:20:00-08:00"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "name": "a length answer for runs leaves the walk that day alone",
+      "taps": [
+        {
+          "recId": "rec_00000103",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_long",
+          "now": "2026-11-11T12:00:00.000Z",
+          "cut": 25
+        }
+      ],
+      "lines": [
+        "Declined 1 run suggested for Wed 07:00 as too long, cut to 25 min (recommendation rec_00000103)"
+      ],
+      "busy": [],
+      "plan": [
+        {
+          "id": "walk",
+          "activity": "Walking",
+          "start": "2026-11-25T12:00:00-08:00",
+          "end": "2026-11-25T12:45:00-08:00"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "name": "kept easy marks the run easy and keeps its length",
+      "taps": [
+        {
+          "recId": "rec_00000104",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_hard",
+          "now": "2026-11-11T12:00:00.000Z",
+          "easy": true
+        }
+      ],
+      "lines": [
+        "Declined 1 run suggested for Wed 07:00 as too hard, kept easy (recommendation rec_00000104)"
+      ],
+      "busy": [],
+      "plan": [
+        {
+          "id": "wed",
+          "activity": "Running",
+          "start": "2026-11-25T07:00:00-08:00",
+          "end": "2026-11-25T07:45:00-08:00"
+        }
+      ],
+      "changes": [
+        {
+          "id": "wed",
+          "start": "2026-11-25T07:00:00-08:00",
+          "end": "2026-11-25T07:45:00-08:00",
+          "easy": true
+        }
+      ]
+    },
+    {
+      "name": "left off skips that weekday's run",
+      "taps": [
+        {
+          "recId": "rec_00000105",
+          "activity": "run",
+          "weekday": 4,
+          "hour": 18,
+          "action": "declined",
+          "reason": "not_today",
+          "now": "2026-11-11T12:00:00.000Z",
+          "off": true
+        }
+      ],
+      "lines": [
+        "Declined 1 run suggested for Thu 18:00 as not today, left off (recommendation rec_00000105)"
+      ],
+      "busy": [],
+      "plan": [
+        {
+          "id": "thu",
+          "activity": "Running",
+          "start": "2026-11-26T18:00:00-08:00",
+          "end": "2026-11-26T18:45:00-08:00"
+        }
+      ],
+      "changes": [
+        {
+          "id": "thu",
+          "start": "2026-11-26T18:00:00-08:00",
+          "end": "2026-11-26T18:45:00-08:00",
+          "skip": true
+        }
+      ]
+    },
+    {
+      "name": "a plain skip changes nothing",
+      "taps": [
+        {
+          "recId": "rec_00000106",
+          "activity": "run",
+          "weekday": 4,
+          "hour": 18,
+          "action": "declined",
+          "reason": "not_today",
+          "now": "2026-11-11T12:00:00.000Z"
+        }
+      ],
+      "lines": [],
+      "busy": [],
+      "plan": [
+        {
+          "id": "thu",
+          "activity": "Running",
+          "start": "2026-11-26T18:00:00-08:00",
+          "end": "2026-11-26T18:45:00-08:00"
+        }
+      ],
+      "changes": []
+    },
+    {
+      "name": "a picked time and a length apply together",
+      "taps": [
+        {
+          "recId": "rec_00000107",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_early",
+          "now": "2026-11-11T12:00:00.000Z",
+          "picked": "08:30"
+        },
+        {
+          "recId": "rec_00000108",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_long",
+          "now": "2026-11-12T12:00:00.000Z",
+          "cut": 30
+        }
+      ],
+      "lines": [
+        "Declined 1 run suggested for Wed 07:00 as too early, moved to 08:30 (recommendation rec_00000107)",
+        "Declined 1 run suggested for Wed 07:00 as too long, cut to 30 min (recommendation rec_00000108)"
+      ],
+      "busy": [],
+      "plan": [
+        {
+          "id": "wed",
+          "activity": "Running",
+          "start": "2026-11-25T07:00:00-08:00",
+          "end": "2026-11-25T07:45:00-08:00"
+        }
+      ],
+      "changes": [
+        {
+          "id": "wed",
+          "start": "2026-11-25T08:30:00-08:00",
+          "end": "2026-11-25T09:00:00-08:00"
+        }
+      ]
+    },
+    {
+      "name": "the latest length answer wins",
+      "taps": [
+        {
+          "recId": "rec_00000109",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_long",
+          "now": "2026-11-11T12:00:00.000Z",
+          "cut": 30
+        },
+        {
+          "recId": "rec_00000110",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 18,
+          "action": "declined",
+          "reason": "too_long",
+          "now": "2026-11-12T12:00:00.000Z",
+          "cut": 20
+        }
+      ],
+      "lines": [
+        "Declined 1 run suggested for Wed 18:00 as too long, cut to 20 min (recommendation rec_00000110)"
+      ],
+      "busy": [],
+      "plan": [
+        {
+          "id": "wed",
+          "activity": "Running",
+          "start": "2026-11-25T07:00:00-08:00",
+          "end": "2026-11-25T07:45:00-08:00"
+        }
+      ],
+      "changes": [
+        {
+          "id": "wed",
+          "start": "2026-11-25T07:00:00-08:00",
+          "end": "2026-11-25T07:20:00-08:00"
+        }
+      ]
+    },
+    {
+      "name": "a strength answer covers both HealthKit strength types",
+      "taps": [
+        {
+          "recId": "rec_00000111",
+          "activity": "strength",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_long",
+          "now": "2026-11-11T12:00:00.000Z",
+          "cut": 20
+        }
+      ],
+      "lines": [
+        "Declined 1 strength suggested for Wed 07:00 as too long, cut to 20 min (recommendation rec_00000111)"
+      ],
+      "busy": [],
+      "plan": [
+        {
+          "id": "str",
+          "activity": "FunctionalStrengthTraining",
+          "start": "2026-11-25T07:00:00-08:00",
+          "end": "2026-11-25T07:40:00-08:00"
+        }
+      ],
+      "changes": [
+        {
+          "id": "str",
+          "start": "2026-11-25T07:00:00-08:00",
+          "end": "2026-11-25T07:20:00-08:00"
+        }
+      ]
+    },
+    {
+      "name": "left off wins over a length and kept easy",
+      "taps": [
+        {
+          "recId": "rec_00000112",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_long",
+          "now": "2026-11-11T12:00:00.000Z",
+          "cut": 20
+        },
+        {
+          "recId": "rec_00000113",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "too_hard",
+          "now": "2026-11-12T12:00:00.000Z",
+          "easy": true
+        },
+        {
+          "recId": "rec_00000114",
+          "activity": "run",
+          "weekday": 3,
+          "hour": 7,
+          "action": "declined",
+          "reason": "not_today",
+          "now": "2026-11-13T12:00:00.000Z",
+          "off": true
+        }
+      ],
+      "lines": [
+        "Declined 1 run suggested for Wed 07:00 as too long, cut to 20 min (recommendation rec_00000112)",
+        "Declined 1 run suggested for Wed 07:00 as too hard, kept easy (recommendation rec_00000113)",
+        "Declined 1 run suggested for Wed 07:00 as not today, left off (recommendation rec_00000114)"
+      ],
+      "busy": [],
+      "plan": [
+        {
+          "id": "wed",
+          "activity": "Running",
+          "start": "2026-11-25T07:00:00-08:00",
+          "end": "2026-11-25T07:45:00-08:00"
+        }
+      ],
+      "changes": [
+        {
+          "id": "wed",
+          "start": "2026-11-25T07:00:00-08:00",
+          "end": "2026-11-25T07:45:00-08:00",
+          "skip": true
         }
       ]
     }

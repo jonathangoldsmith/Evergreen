@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// "What Evergreen has learned" in Your data: the usual times the person
-/// gave, each with Forget. Forget is plain, not destructive: saying it again
+/// "What Evergreen has learned" in Your data: the usual times, lengths, kept-easy
+/// and left-off answers the person gave, each with Forget (learning loop Parts 1 and 3). Forget is plain, not destructive: saying it again
 /// brings it back (learning loop plan, Design).
 struct LearnedSection: View {
     @Environment(AppModel.self) private var model
@@ -10,8 +10,8 @@ struct LearnedSection: View {
 
     var body: some View {
         Section {
-            if model.usualTimes.isEmpty && model.ratingEfforts.isEmpty {
-                Text("Nothing yet. When you move a workout and say it’s usual, it shows up here.")
+            if model.usualTimes.isEmpty && model.learnedAnswers.isEmpty && model.ratingEfforts.isEmpty {
+                Text("Nothing yet. When you change a workout and say it’s usual, it shows up here.")
                     .foregroundStyle(Theme.textMuted)
             }
             ForEach(model.usualTimes) { usual in
@@ -21,6 +21,18 @@ struct LearnedSection: View {
                     Spacer(minLength: Theme.sm)
                     Button("Forget") {
                         Task { failed = !(await model.forget(usual)) }
+                    }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(Theme.text)
+                }
+            }
+            ForEach(model.learnedAnswers) { answer in
+                HStack(alignment: .firstTextBaseline, spacing: Theme.md) {
+                    Text(model.sentence(for: answer))
+                        .foregroundStyle(Theme.text)
+                    Spacer(minLength: Theme.sm)
+                    Button("Forget") {
+                        Task { failed = !(await model.forget(answer)) }
                     }
                     .buttonStyle(.borderless)
                     .foregroundStyle(Theme.text)

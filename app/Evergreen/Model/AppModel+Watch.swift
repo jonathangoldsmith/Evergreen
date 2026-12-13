@@ -12,7 +12,16 @@ extension AppModel {
         let run = mostUrgentRun.map(watchRun)
         let today = run.map { $0.decided.map { _ in watchTodayLine() } ?? $0.line } ?? watchTodayLine()
         return WatchState(run: run, inRange: inRange, inRangeSpoken: spoken, today: today, tomorrow: watchTomorrowLine(),
-                          sentAt: Date())
+                          nextWorkoutId: run == nil ? nextSkippableWorkout?.id : nil, sentAt: Date())
+    }
+
+    /// The workout on the Watch's line, when "Not today" can still skip it (learning loop D55):
+    /// never a later one than the line names.
+    var nextSkippableWorkout: PlanItem? {
+        guard let item = todayPlan.first(where: { completion(for: $0) == nil && $0.slot.end > now }),
+              item.slot.start > now, item.canChange
+        else { return nil }
+        return item
     }
 
     private func watchRun(_ run: PlannedRun) -> WatchState.Run {
@@ -66,6 +75,15 @@ extension AppModel {
     @discardableResult
     func handleWatchAnswer(_ answer: WatchAnswer, from source: AnswerSource = .watch) -> Bool {
         func event(_ kind: String) -> AnalyticsEvent { source == .watch ? .watchAction(kind) : .widgetAction(kind) }
+        if answer.kind == .skip {
+            // "Not today" for an Evergreen workout: the sheet's skip; a stale one does nothing (D55).
+            guard let item = plan.first(where: { $0.id == answer.runKey }), skip(item) else {
+                pushWatchState()
+                return false
+            }
+            track(event("skip"))
+            return true
+        }
         guard let run = trainingRuns.first(where: { $0.key == answer.runKey }), run.start > Date() else {
             pushWatchState()
             return false
@@ -85,6 +103,8 @@ extension AppModel {
             }
             if answer.kind == .accept { acceptSwap(run, flag: flag) } else { keepPlan(run, flag: flag) }
             track(event("swap"))
+        case .skip:
+            break
         }
         return true
     }

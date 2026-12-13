@@ -8,17 +8,20 @@ struct TodayPlanSection: View {
     enum Row: Identifiable {
         case plan(PlanItem)
         case training(PlannedRun)
+        /// A workout taken off the plan by a skip, shown muted so it can be put back (learning loop D45).
+        case skipped(PlanItem)
 
         var id: String {
             switch self {
             case .plan(let item): item.id
             case .training(let run): run.key
+            case .skipped(let item): "skipped-\(item.id)"
             }
         }
 
         var start: Date {
             switch self {
-            case .plan(let item): item.slot.start
+            case .plan(let item), .skipped(let item): item.slot.start
             case .training(let run): run.start
             }
         }
@@ -29,7 +32,7 @@ struct TodayPlanSection: View {
     private var rows: [Row] {
         let swapped = Set(model.swapItems.map(\.id))
         let runs = model.trainingRuns.filter { !swapped.contains($0.swapItemId) }
-        return (model.plan.map(Row.plan) + runs.map(Row.training)).sorted { $0.start < $1.start }
+        return (model.plan.map(Row.plan) + runs.map(Row.training) + model.skippedItems.map(Row.skipped)).sorted { $0.start < $1.start }
     }
 
     var body: some View {
@@ -39,17 +42,22 @@ struct TodayPlanSection: View {
                 .foregroundStyle(Theme.textMuted)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, Theme.sm)
-            if model.plan.isEmpty && model.trainingRuns.isEmpty {
+            if model.plan.isEmpty && model.trainingRuns.isEmpty && model.skippedItems.isEmpty {
                 Text("Nothing planned this week.")
                     .font(.body)
                     .foregroundStyle(Theme.textMuted)
                     .padding(.vertical, Theme.md)
             }
             ForEach(rows) { row in
-                switch row {
-                case .plan(let item): PlanRow(item: item)
-                case .training(let run): TrainingRunRow(run: run)
+                Group {
+                    switch row {
+                    case .plan(let item): PlanRow(item: item)
+                    case .training(let run): TrainingRunRow(run: run)
+                    case .skipped(let item): PlanRow(item: item, skipped: true)
+                    }
                 }
+                // Keeps a new badge on its row while the row slides up behind an answered card.
+                .geometryGroup()
                 Rectangle().fill(Theme.rule).frame(height: 1)
             }
             if model.plannerAvailable {

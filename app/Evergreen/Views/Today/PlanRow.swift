@@ -2,9 +2,11 @@ import SwiftUI
 
 /// One planned workout: the day (with a "Moved" badge when the agent moved
 /// it), what and how long, and the time. Tapping an upcoming one opens the
-/// change sheet. Missed ones are muted, never red (design D7).
+/// change sheet. Missed ones are muted, never red (design D7); so are skipped
+/// ones, which say "Skipped" and open the sheet to put them back (learning loop D45).
 struct PlanRow: View {
     let item: PlanItem
+    var skipped = false
 
     @Environment(AppModel.self) private var model
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -14,7 +16,7 @@ struct PlanRow: View {
         if canMove {
             Button(action: pick) { row(showsChevron: true) }
                 .buttonStyle(RowPressStyle())
-                .accessibilityHint("Changes this workout")
+                .accessibilityHint(skipped ? "Puts this workout back" : "Changes this workout")
                 .pickAnotherTime(for: item, isPresented: $picking)
         } else {
             row(showsChevron: false)
@@ -24,8 +26,12 @@ struct PlanRow: View {
     /// Done and missed workouts stay put; upcoming ones can move. A swap
     /// keeps its training plan's time (Undo is on its card).
     private var canMove: Bool {
-        item.source != .swap && item.source != .returnSession && model.completion(for: item) == nil && !isMissed && item.slot.start > model.now
+        if skipped { return item.slot.start > model.now }
+        return item.canChange && model.completion(for: item) == nil && !isMissed && item.slot.start > model.now
     }
+
+    /// Missed or skipped: the row is muted.
+    private var muted: Bool { isMissed || skipped }
 
     private func pick() {
         picking = true
@@ -47,20 +53,20 @@ struct PlanRow: View {
                 dayLayout {
                     Text(item.slot.start.formatted(.dateTime.weekday(.wide)))
                         .font(.body.weight(.medium))
-                        .foregroundStyle(isMissed ? Theme.textMuted : Theme.text)
+                        .foregroundStyle(muted ? Theme.textMuted : Theme.text)
                         .strikethrough(isMissed, color: Theme.textMuted)
                     if item.source == .returnSession {
                         Badge(text: "Return")
                     } else if item.source == .swap {
                         Badge(text: "Changed")
-                    } else if model.movedAction(for: item) != nil {
-                        Badge(text: "Moved")
+                    } else if !skipped, let badge = model.changeBadge(for: item) {
+                        Badge(text: badge)
                     }
                 }
                 Text(detail)
                     .font(.footnote)
                     .foregroundStyle(Theme.textMuted)
-                if let reason = model.reason(for: item), !isMissed, model.completion(for: item) == nil {
+                if !skipped, let reason = model.reason(for: item), !isMissed, model.completion(for: item) == nil {
                     Text(reason)
                         .font(.footnote)
                         .foregroundStyle(Theme.text)
@@ -72,7 +78,7 @@ struct PlanRow: View {
             VStack(alignment: stacked ? .leading : .trailing, spacing: 2) {
                 Text(item.slot.start.clock)
                     .font(.body.monospacedDigit())
-                    .foregroundStyle(isMissed ? Theme.textMuted : Theme.text)
+                    .foregroundStyle(muted ? Theme.textMuted : Theme.text)
                 status
             }
             if showsChevron && !stacked {
@@ -95,13 +101,13 @@ struct PlanRow: View {
         var parts = [Activity.title(item.slot.activityType), "\(item.slot.minutes) min"]
         if let place = item.slot.place { parts.append(place) }
         // The guess (D8, D17): only for a workout still ahead.
-        if !isMissed, model.completion(for: item) == nil, let intensity = model.intensity(for: item) {
+        if !muted, model.completion(for: item) == nil, let intensity = model.intensity(for: item) {
             parts.append(intensity.rowPhrase)
         }
         return parts.joined(separator: " · ")
     }
 
-    private var isMissed: Bool { model.isMissed(item) }
+    private var isMissed: Bool { !skipped && model.isMissed(item) }
 
     @ViewBuilder
     private var status: some View {
@@ -109,6 +115,10 @@ struct PlanRow: View {
             Label("Done", systemImage: "checkmark.circle.fill")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.success)
+        } else if skipped {
+            Text("Skipped")
+                .font(.footnote)
+                .foregroundStyle(Theme.textMuted)
         } else if isMissed {
             Text("Next time")
                 .font(.footnote)

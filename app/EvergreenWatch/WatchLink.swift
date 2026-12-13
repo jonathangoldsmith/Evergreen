@@ -33,7 +33,7 @@ final class WatchLink: NSObject, WCSessionDelegate, @unchecked Sendable {
         Task { @MainActor in
             self.state = state
             // The phone's state is the truth: anything it decided is no longer waiting.
-            self.queued = self.queued.filter { key, _ in state.run?.key == key && state.run?.decided == nil }
+            self.queued = self.queued.filter { key, _ in state.awaits(key) }
             // The complication reads the same state from the App Group (task E22).
             WatchStateStore.save(state)
             WidgetCenter.shared.reloadAllTimelines()

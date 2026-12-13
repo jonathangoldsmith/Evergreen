@@ -81,6 +81,18 @@ struct NotifierTests {
         #expect(center.requests.isEmpty)
     }
 
+    /// "Not today" is only on reminders for workouts a skip can take off the plan.
+    @Test func aReturnSessionsReminderHasNoNotToday() async throws {
+        let (notifier, center) = await Self.notifier()
+        let run = Self.item("run", startsIn: 2 * 3600)
+        var session = Self.item("session", startsIn: 4 * 3600)
+        session.source = .returnSession
+        await notifier.scheduleReminders(for: [run, session])
+        let byId = Dictionary(uniqueKeysWithValues: center.requests.map { ($0.identifier.split(separator: "-")[1], $0.content.categoryIdentifier) })
+        #expect(byId["run"] == NotificationAction.reminderCategory)
+        #expect(byId["session"] == "")
+    }
+
     @Test func remindersAreThirtyMinutesBeforeEachWorkoutThisWeek() async throws {
         let (notifier, center) = await Self.notifier()
         // Old reminders are replaced; other notes are left alone.
@@ -102,6 +114,9 @@ struct NotifierTests {
         #expect(reminder.content.title == NotificationCopy.reminder(soon).title)
         #expect(reminder.content.body == NotificationCopy.reminder(soon).body)
         #expect(reminder.content.userInfo["open"] as? String == "today")      // a tap opens Today
+        // "Not today" on the reminder (learning loop D53): its category and the plan item it skips (P3-R4).
+        #expect(reminder.content.categoryIdentifier == NotificationAction.reminderCategory)
+        #expect(NotePayload(userInfo: reminder.content.userInfo)?.planItemId == soon.id)
         let trigger = try #require(reminder.trigger as? UNCalendarNotificationTrigger)
         let fires = try #require(Calendar.current.date(from: trigger.dateComponents))
         let expected = soon.slot.start.addingTimeInterval(-Notifier.reminderLead)

@@ -40,12 +40,23 @@ test('a roll stages workout and memory_rolled events; flush lists them; ack empt
   assert.deepEqual(p.call('memoryFlush', {}).events, []);
 });
 
-test('a tap stages its recommendation events, and the second same-reason decline also stages preference_learned', { skip }, () => {
+test('a tap stages its recommendation event; a "Usually" answer also stages preference_learned at once, a skip never (D46, D49)', { skip }, () => {
   const p = phone();
-  const tap = (n, weekday) => p.call('memoryTap', { recId: `rec_0000000${n}`, activity: 'run', weekday, hour: 7, action: 'declined', reason: 'too_early', now: '2026-11-17T12:00:00.000Z' });
-  assert.equal(tap(1, 3).staged, 1);
-  assert.equal(tap(2, 5).staged, 2);
-  assert.deepEqual(p.call('memoryFlush', {}).events.map((e) => e.event_type).sort(), ['preference_learned', 'recommendation_declined', 'recommendation_declined']);
+  const tap = (n, weekday, extra = {}) => p.call('memoryTap', { recId: `rec_0000000${n}`, activity: 'run', weekday, hour: 7, action: 'declined', reason: 'too_early', now: '2026-11-17T12:00:00.000Z', ...extra });
+  assert.equal(tap(1, 3).staged, 1);                                   // a plain decline: no answer, nothing learned
+  assert.equal(tap(2, 5).staged, 1);                                   // the second of one reason: still nothing learned
+  assert.equal(tap(3, 3, { picked: '08:30' }).staged, 2);              // one "Usually" answer is enough
+  assert.equal(tap(4, 2, { reason: 'too_long', cut: 25 }).staged, 2);
+  assert.equal(tap(5, 4, { reason: 'not_today' }).staged, 1);          // a skip: declined as not today, never learned
+  assert.equal(tap(6, 4, { reason: 'not_today', off: true }).staged, 2);   // "Leave them off" is an answer (D54)
+  assert.equal(tap(3, 3, { picked: '08:30' }).staged, 0, 'the same answer again stages nothing new');
+  const events = p.call('memoryFlush', {}).events;
+  assert.deepEqual(events.map((e) => e.event_type).sort(), [
+    'preference_learned', 'preference_learned', 'preference_learned',
+    'recommendation_declined', 'recommendation_declined', 'recommendation_declined', 'recommendation_declined', 'recommendation_declined', 'recommendation_declined']);
+  assert.ok(events.filter((e) => e.event_type === 'preference_learned').every((e) => e.event_properties.times_said === 1));
+  assert.deepEqual(events.filter((e) => e.event_type === 'recommendation_declined').map((e) => e.event_properties.reason).sort(),
+    ['not_today', 'not_today', 'too_early', 'too_early', 'too_early', 'too_long']);
 });
 
 test('roll, deliver, forget the day: its retraction is pending and the day does not come back on a later roll', { skip }, () => {

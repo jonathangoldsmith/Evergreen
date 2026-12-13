@@ -21,6 +21,8 @@ export function tapsOf(doc, reason) {
 
 /** The standing fact a reason must have given these taps (counts equal the taps, slots are the latest taps), or null. */
 export function expectedStanding(doc, reason, since = null) {
+  // A skip ("not today") changes no future plan, so skips never become a standing entry (learning loop D46).
+  if (reason === 'not_today') return null;
   const taps = tapsOf(doc, reason);
   const count = taps.length + (earlierOf(doc).get(reason)?.count ?? 0);        // folded declines of this reason still count
   return count >= PROMOTE_AFTER && taps.length > 0 ? F.standing({ reason, count, slots: taps.slice(-SHOWN_TAPS), since }) : null;

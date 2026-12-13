@@ -22,6 +22,8 @@ enum HistoryPlan {
 
     static let lookbackDays = 28
     static let minimumDays = 2
+    /// The shortest planned workout; Shorter offers nothing below it either (learning loop P3-C2).
+    static let shortestMinutes = 15
 
     /// Each weekday's usual workout over the last 4 weeks before `storyDay`.
     static func usualWeek(_ workouts: [Workout], storyDay: Date, calendar: Calendar) -> [Entry] {
@@ -33,7 +35,7 @@ enum HistoryPlan {
             let counts = Dictionary(grouping: rows, by: \.activityType).mapValues(\.count)
             guard let activity = counts.max(by: { ($0.value, $1.key) < ($1.value, $0.key) })?.key else { continue }
             let same = rows.filter { $0.activityType == activity }
-            let minutes = max(15, Int((median(same.map(\.minutes)) / 5).rounded()) * 5)
+            let minutes = max(shortestMinutes, Int((median(same.map(\.minutes)) / 5).rounded()) * 5)
             let starts = same.map { Double(calendar.component(.hour, from: $0.start) * 60 + calendar.component(.minute, from: $0.start)) }
             let start = Int((median(starts) / 15).rounded()) * 15
             entries.append(Entry(focus: focus(activity), weekday: weekday, startMinute: start, minutes: minutes,
