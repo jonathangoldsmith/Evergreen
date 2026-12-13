@@ -12,7 +12,7 @@ struct ReturnPlanCard: View {
     static let disclaimer = "Evergreen suggests training changes. It isn't medical advice; see a physio if it hurts to walk."
 
     var body: some View {
-        Group {
+        SwapContent {
             if model.offersReturnPlan {
                 offer
             } else if let plan = model.returnPlan {

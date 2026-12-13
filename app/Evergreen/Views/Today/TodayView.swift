@@ -6,8 +6,20 @@ struct TodayView: View {
     @Environment(AppModel.self) private var model
     @State private var showYourData = false
     @AppStorage(NotificationsNotice.dismissedKey) private var notificationsNoticeDismissed = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Follows `model.todayIsLoaded` one update behind, so what loads with it lands still.
+    @State private var settled = false
+
+    /// A card leaves quickly, before the rows under it slide up through its words.
+    /// Under Reduce Motion it only fades in, and the rest take their places at once.
+    private var cardTransition: AnyTransition {
+        reduceMotion ? Theme.Motion.swap
+            : .asymmetric(insertion: .opacity.combined(with: .scale(scale: 0.97, anchor: .top)),
+                          removal: .opacity.animation(Theme.Motion.enter(Theme.Motion.micro)))
+    }
 
     var body: some View {
+        let cards = model.todayCards
         ScrollView {
             VStack(alignment: .leading, spacing: Theme.sm) {
                 Text(dateLine)
@@ -27,23 +39,28 @@ struct TodayView: View {
                 }
                 // Cards stack in the model's urgency order (design decisions 1
                 // and 13); a past action is a badged row in the plan below.
-                let cards = model.todayCards
                 ForEach(cards) { card in
-                    switch card {
-                    case .run(let run): GuardrailCard(run: run)
-                    case .pain(let week): PainCheckInCard(week: week)
-                    case .returnPlan: ReturnPlanCard()
-                    case .effort(let workout): EffortCard(workout: workout)
-                    case .action(let action):
-                        if let purchaseId = action.purchaseId {
-                            PurchaseCard(purchaseId: purchaseId)
-                        } else {
-                            AgentCard(action: action)
+                    Group {
+                        switch card {
+                        case .run(let run): GuardrailCard(run: run)
+                        case .pain(let week): PainCheckInCard(week: week)
+                        case .returnPlan: ReturnPlanCard()
+                        case .effort(let workout): EffortCard(workout: workout)
+                        case .action(let action):
+                            if let purchaseId = action.purchaseId {
+                                PurchaseCard(purchaseId: purchaseId)
+                            } else {
+                                AgentCard(action: action)
+                            }
                         }
                     }
+                    // Keeps new words inside their card while it moves to its new place.
+                    .geometryGroup()
+                    .transition(cardTransition)
                 }
                 if cards.isEmpty {
                     QuietState()
+                        .transition(Theme.Motion.swap)
                 }
                 TodayPlanSection()
                 if model.calendarAccess != .on {
@@ -99,7 +116,10 @@ struct TodayView: View {
             .padding(.top, Theme.lg)
             // Room for the floating demo button, so it never covers a row.
             .padding(.bottom, 88)
+            .animation(reduceMotion ? nil : Theme.Motion.enter(Theme.Motion.medium), value: model.stackState(cards))
+            .transaction { if !(settled && model.todayIsLoaded) { $0.disablesAnimations = true } }
         }
+        .onChange(of: model.todayIsLoaded, initial: true) { settled = model.todayIsLoaded }
         .background(Theme.surface)
         .sheet(isPresented: $showYourData) { YourDataView() }
         .sheet(isPresented: trendsBinding) { TrendsView() }

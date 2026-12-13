@@ -2,6 +2,8 @@ import SwiftUI
 
 /// Ghost button: 1px rule border, at least 44pt tall.
 struct GhostButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.body.weight(.medium))
@@ -17,5 +19,7 @@ struct GhostButtonStyle: ButtonStyle {
             }
             .contentShape(.rect(cornerRadius: Theme.radiusButton))
             .opacity(configuration.isPressed ? 0.6 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(Theme.Motion.press, value: configuration.isPressed)
     }
 }

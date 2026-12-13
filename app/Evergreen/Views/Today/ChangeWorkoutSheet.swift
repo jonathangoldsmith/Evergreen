@@ -37,7 +37,7 @@ struct ChangeWorkoutSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, Theme.md)
                 }
-                content
+                content.transition(Theme.Motion.swap)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Theme.md)

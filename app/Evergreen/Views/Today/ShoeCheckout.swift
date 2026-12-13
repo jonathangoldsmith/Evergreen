@@ -22,8 +22,10 @@ struct ShoeCheckout: View {
                 if let purchase {
                     if ordered {
                         confirmation(purchase)
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
                     } else {
                         review(purchase)
+                            .transition(.identity)
                     }
                 }
             }
@@ -162,6 +164,6 @@ struct ShoeCheckout: View {
 
     private func placeOrder() {
         model.approvePurchase(purchaseId)
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { ordered = true }
+        withAnimation(Theme.Motion.enter(Theme.Motion.medium)) { ordered = true }
     }
 }

@@ -16,7 +16,7 @@ struct PainCheckInCard: View {
     static let thanks = "Thanks. See you next week."
 
     var body: some View {
-        Group {
+        SwapContent {
             if model.painRecord(for: week) != nil {
                 // After the answer (design decision 7): one line until the day ends.
                 Text(Self.thanks)

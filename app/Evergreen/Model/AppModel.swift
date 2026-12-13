@@ -114,6 +114,9 @@ final class AppModel {
     @ObservationIgnored var lastRangeUpload: UploadEvent?
     /// Set when a workout finishes a plan item; shows the Done sheet (range plan item 14).
     var celebration: Completion?
+    /// False from when the app opens until its first plan is in. Today's cards
+    /// land still until then, and move only when something changes after.
+    var todayIsLoaded = false
     /// The accountability buddy as the harness last said (range plan item 22).
     var buddyStatus: BuddyClient.Status?
 
@@ -505,6 +508,7 @@ final class AppModel {
     /// then the agent's first tick, with the training calendars now chosen.
     func completeOnboarding() {
         calendarSync.removeAllEvents(around: storyDay)
+        todayIsLoaded = false
         run.onboarded = true
         save()
         // With workouts in Apple Health, the week is the person's own; without, Jordan's demo week.
@@ -512,6 +516,7 @@ final class AppModel {
             await refreshHealth()
             if !health.workouts.isEmpty, !persona.key.isReal { switchPerson(to: .me) }
             await tick()
+            todayIsLoaded = true
         }
     }
 

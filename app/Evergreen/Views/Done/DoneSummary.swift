@@ -4,19 +4,19 @@ import SwiftUI
 /// one sentence. The Nice button stays outside it so VoiceOver can reach it.
 struct DoneSummary: View {
     let completion: Completion
-    /// The counted-up value currently on screen.
-    let shown: Int
+    /// The points counted up to: 0 until the count starts.
+    let shown: Double
 
     @Environment(AppModel.self) private var model
 
     var body: some View {
         VStack(spacing: Theme.lg) {
-            CelebratingBuddy(filled: tiers)
+            // This workout's tier fills while it's on screen.
+            CelebratingBuddy(filled: tiers(done: model.weekDone), before: tiers(done: model.weekDone - 1), delay: DoneSheet.rise)
                 .frame(height: 120)
                 .accessibilityHidden(true)
             VStack(spacing: Theme.xs) {
-                Text("\(shown)")
-                    .monospacedDigit()
+                CountUpText(value: shown)
                     .agentFont(72, relativeTo: .largeTitle)
                     .foregroundStyle(Theme.accent)
                 Text("points")
@@ -34,10 +34,10 @@ struct DoneSummary: View {
         .accessibilityLabel(spoken)
     }
 
-    /// The buddy's tiers for the week so far, out of three.
-    private var tiers: Int {
+    /// The buddy's tiers, out of three, with this many workouts done this week.
+    private func tiers(done: Int) -> Int {
         let total = max(model.weekTotal, 1)
-        return min(3, (model.weekDone * 3 + total - 1) / total)
+        return min(3, (max(0, done) * 3 + total - 1) / total)
     }
 
     private var spoken: String {
