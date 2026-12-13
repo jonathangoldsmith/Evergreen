@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
+from harness import ratelimit
 from harness.clients import sie
 from harness.web.research import nimble_search
 
@@ -69,6 +70,8 @@ def research() -> dict:
 def _safe(fn, *a):
     try:
         return fn(*a)
+    except ratelimit.PaidCallBlocked:
+        raise              # stop the run rather than save a snapshot with fewer ideas
     except Exception:
         return []
 

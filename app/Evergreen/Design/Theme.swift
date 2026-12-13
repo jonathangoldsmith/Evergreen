@@ -28,6 +28,43 @@ enum Theme {
     static let radiusButton: CGFloat = 12
     static let radiusCard: CGFloat = 20
 
+    /// DESIGN.md's Motion tokens: durations in seconds, and its two curves in
+    /// strong versions of SwiftUI's own.
+    enum Motion {
+        static let micro = 0.08
+        static let short = 0.2
+        static let medium = 0.3
+        static let long = 0.6
+
+        static let easeOut = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.23, y: 1),
+                                              endControlPoint: UnitPoint(x: 0.32, y: 1))
+
+        /// Something arriving, leaving or changing in place.
+        static func enter(_ duration: TimeInterval = short) -> Animation {
+            .timingCurve(easeOut, duration: duration)
+        }
+
+        /// Something moving across the screen.
+        static func move(_ duration: TimeInterval = medium) -> Animation {
+            .timingCurve(0.77, 0, 0.175, 1, duration: duration)
+        }
+
+        /// A button going down and coming back up.
+        static let press = enter(0.16)
+
+        /// The next page: in from the right while the last one leaves to the left.
+        static var push: AnyTransition {
+            .asymmetric(insertion: .move(edge: .trailing), removal: .move(edge: .leading))
+        }
+
+        /// New content in the same place: the old goes at once and the new fades
+        /// in, so their words never overlap. It carries its own animation and
+        /// moves nothing, so it is the same under Reduce Motion.
+        static var swap: AnyTransition {
+            .asymmetric(insertion: .opacity.animation(enter()), removal: .identity)
+        }
+    }
+
     // Type (the agent's voice: see AgentFont)
     static let agentFontName = "GeneralSans-Semibold"
 

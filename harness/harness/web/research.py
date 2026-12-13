@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 
 import httpx
 
-from harness import config, data
+from harness import config, data, ratelimit
 from harness.clients import sie
 
 NIMBLE_URL = "https://sdk.nimbleway.com/v2/search"
@@ -55,6 +55,7 @@ def nimble_search(query: str, max_results: int = 6, timeout_s: float = 30) -> li
     key = os.environ.get("NIMBLE_API_KEY", "")
     if not key:
         raise RuntimeError("NIMBLE_API_KEY not set")
+    ratelimit.paid_call("nimble")
     r = httpx.post(NIMBLE_URL, json={"query": query, "max_results": max_results, "search_depth": "standard", "country": "US"},
                    headers={"Authorization": f"Bearer {key}"}, timeout=timeout_s)
     r.raise_for_status()
@@ -117,6 +118,8 @@ def research(persona: str) -> dict:
 def _safe(fn, *a):
     try:
         return fn(*a)
+    except ratelimit.PaidCallBlocked:
+        raise              # stop the run: saving its fewer candidates would replace the stored ones
     except Exception:
         return []
 

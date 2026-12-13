@@ -56,6 +56,24 @@ struct TodayCardTests {
         #expect(model.todayCards.map(\.id) == ["run-\(run.key)", "return", "pain-\(week.timeIntervalSince1970)"])
     }
 
+    // MARK: What moves the stack
+
+    @Test func anAnswerMovesTheStackAndTimeAloneDoesNot() throws {
+        let model = try NotifierActionTests.model()
+        model.completeOnboarding()
+        let run = Self.run(at: model.storyDay.addingTimeInterval(18 * 3600), minutes: 30, key: "easy")
+        model.trainingRuns = [run]
+        model.setClockMinutes(9 * 60)
+        let cards = model.todayCards
+        let asked = model.stackState(cards)
+        model.setClockMinutes(9 * 60 + 1)
+        #expect(model.stackState(model.todayCards) == asked)
+        // The same card in the same place, showing something else.
+        model.answerMorningCheck(run, .fresh)
+        #expect(model.todayCards == cards)
+        #expect(model.stackState(model.todayCards) != asked)
+    }
+
     // MARK: The morning check (G4)
 
     @Test func twoRunsInADayAreAskedAboutOnce() throws {

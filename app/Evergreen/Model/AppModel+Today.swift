@@ -28,6 +28,19 @@ extension AppModel {
         return TodayCard.ordered(ranked)
     }
 
+    /// What moves Today's stack: each card in order, with the state it shows.
+    /// Times are left out, because they change on their own.
+    func stackState(_ cards: [TodayCard]) -> [String] {
+        cards.map { card in
+            switch card {
+            case .run(let run): "\(card.id) \(runUrgency(run)) \(decision(for: run)?.choiceRaw ?? "")"
+            case .pain(let week): "\(card.id) \(painRecord(for: week) != nil)"
+            case .returnPlan: "\(card.id) \(offersReturnPlan ? "offered" : returnPlan?.statusRaw ?? "")"
+            case .action, .effort, .offer: card.id
+            }
+        }
+    }
+
     /// The most urgent run on Today, for the watch.
     var mostUrgentRun: PlannedRun? {
         todayCards.lazy.compactMap { card -> PlannedRun? in

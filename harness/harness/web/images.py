@@ -9,6 +9,7 @@ import re
 
 import httpx
 
+from harness import ratelimit
 from harness.web.research import nimble_search
 
 UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"}
@@ -44,6 +45,8 @@ def find_image(name: str) -> dict | None:
     for q in (f"{name} running shoe", f"{name} review"):
         try:
             pages += nimble_search(q, 6)
+        except ratelimit.PaidCallBlocked:
+            raise          # stop the run: saving it would clear every image it couldn't search for
         except Exception:
             pass
     pages.sort(key=lambda p: 0 if re.search(r"/products?/|descpage|/p/", p.get("url", "")) else 1)
