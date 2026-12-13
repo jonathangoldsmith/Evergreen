@@ -49,11 +49,15 @@ struct TodayPlanSection: View {
                     .padding(.vertical, Theme.md)
             }
             ForEach(rows) { row in
-                switch row {
-                case .plan(let item): PlanRow(item: item)
-                case .training(let run): TrainingRunRow(run: run)
-                case .skipped(let item): PlanRow(item: item, skipped: true)
+                Group {
+                    switch row {
+                    case .plan(let item): PlanRow(item: item)
+                    case .training(let run): TrainingRunRow(run: run)
+                    case .skipped(let item): PlanRow(item: item, skipped: true)
+                    }
                 }
+                // Keeps a new badge on its row while the row slides up behind an answered card.
+                .geometryGroup()
                 Rectangle().fill(Theme.rule).frame(height: 1)
             }
             if model.plannerAvailable {
