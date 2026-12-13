@@ -53,7 +53,7 @@ extension AppModel {
     @discardableResult
     func skip(_ item: PlanItem) -> Bool {
         guard !skippedItems.contains(where: { $0.id == item.id }), plan.contains(where: { $0.id == item.id }),
-              item.slot.start > now
+              item.canChange, item.slot.start > now
         else { return false }
         let action = AgentAction(id: "user-skip-\(UUID().uuidString)", kind: .skip, planItemId: item.id, before: item.slot,
                                  after: item.slot, reason: "You skipped this one.", createdAt: now)

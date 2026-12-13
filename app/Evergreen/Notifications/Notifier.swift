@@ -60,10 +60,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
             guard at > .now, at < horizon else { continue }
             let copy = NotificationCopy.reminder(item)
             let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: at)
-            // "Not today" on the reminder skips this workout (learning loop D53); text, timing and id are unchanged (P18).
+            // "Not today" on the reminder skips this workout (learning loop D53), where a skip can; text, timing and id are unchanged (P18).
             await add("reminder-\(item.id)-\(Int(item.slot.start.timeIntervalSince1970))", copy,
                       trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false),
-                      category: NotificationAction.reminderCategory, userInfo: NotePayload(planItemId: item.id).userInfo())
+                      category: item.canChange ? NotificationAction.reminderCategory : nil, userInfo: NotePayload(planItemId: item.id).userInfo())
         }
     }
 

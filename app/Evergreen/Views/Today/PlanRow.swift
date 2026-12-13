@@ -27,7 +27,7 @@ struct PlanRow: View {
     /// keeps its training plan's time (Undo is on its card).
     private var canMove: Bool {
         if skipped { return item.slot.start > model.now }
-        return item.source != .swap && item.source != .returnSession && model.completion(for: item) == nil && !isMissed && item.slot.start > model.now
+        return item.canChange && model.completion(for: item) == nil && !isMissed && item.slot.start > model.now
     }
 
     /// Missed or skipped: the row is muted.

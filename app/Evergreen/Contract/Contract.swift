@@ -41,6 +41,10 @@ struct PlanItem: Codable, Hashable, Identifiable {
     /// Points for finishing it; a comeback carries 2× (Nature 2021 megastudy).
     var points: Int
     var source: Source
+
+    /// Whether the person can change or skip it here. A brake swap and a return-to-running
+    /// session follow their own plans, so a change recorded on them would not take.
+    var canChange: Bool { source != .swap && source != .returnSession }
 }
 
 /// A completed workout: mock history, real HealthKit import, or the demo control.

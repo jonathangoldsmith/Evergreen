@@ -287,6 +287,18 @@ struct ChangeWorkoutTests {
         #expect(model.skippedItems.map(\.id) == [walk.id])
     }
 
+    /// A return-to-running session follows its own plan, so nothing can skip it:
+    /// not the reminder, which would otherwise say "Skipped" while the session stays on the plan.
+    @Test func aReturnSessionCantBeSkipped() async throws {
+        let model = try LearningTests.model(MemoryEngineTests.engine())
+        model.completeOnboarding()
+        model.startReturnPlan(weekdays: Set(1...7), startMinute: 23 * 60 + 59)
+        let session = try #require(model.returnItems.first { model.calendar.isDate($0.slot.start, inSameDayAs: model.now) && $0.slot.start > model.now })
+        await model.handleNotificationAction(.skipWorkout, NotePayload(planItemId: session.id))
+        #expect(model.plan.contains { $0.id == session.id })
+        #expect(model.skipAction(for: session) == nil)
+    }
+
     /// P3-R7: a Watch or widget state saved before "Not today" existed still decodes.
     @Test func aWatchStateFromBeforeStillDecodes() throws {
         let old = Data(#"{"inRange":"5/6","inRangeSpoken":"5 of 6 days in range","today":"Rest day","sentAt":0}"#.utf8)

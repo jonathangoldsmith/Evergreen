@@ -81,6 +81,18 @@ struct NotifierTests {
         #expect(center.requests.isEmpty)
     }
 
+    /// "Not today" is only on reminders for workouts a skip can take off the plan.
+    @Test func aReturnSessionsReminderHasNoNotToday() async throws {
+        let (notifier, center) = await Self.notifier()
+        let run = Self.item("run", startsIn: 2 * 3600)
+        var session = Self.item("session", startsIn: 4 * 3600)
+        session.source = .returnSession
+        await notifier.scheduleReminders(for: [run, session])
+        let byId = Dictionary(uniqueKeysWithValues: center.requests.map { ($0.identifier.split(separator: "-")[1], $0.content.categoryIdentifier) })
+        #expect(byId["run"] == NotificationAction.reminderCategory)
+        #expect(byId["session"] == "")
+    }
+
     @Test func remindersAreThirtyMinutesBeforeEachWorkoutThisWeek() async throws {
         let (notifier, center) = await Self.notifier()
         // Old reminders are replaced; other notes are left alone.

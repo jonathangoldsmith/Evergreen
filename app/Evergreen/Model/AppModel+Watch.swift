@@ -19,7 +19,7 @@ extension AppModel {
     /// never a later one than the line names.
     var nextSkippableWorkout: PlanItem? {
         guard let item = todayPlan.first(where: { completion(for: $0) == nil && $0.slot.end > now }),
-              item.slot.start > now, item.source != .swap, item.source != .returnSession
+              item.slot.start > now, item.canChange
         else { return nil }
         return item
     }
