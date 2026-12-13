@@ -24,9 +24,27 @@ app.add_middleware(CORSMiddleware, allow_origins=config.WEBSITE_ORIGINS, allow_m
 
 
 def require_secret(x_harness_secret: str = Header(default="")) -> None:
-    """Only enforced when HARNESS_SECRET is set."""
+    """Scripts and admin only: the app carries no secret. Only enforced when HARNESS_SECRET is set."""
     if config.HARNESS_SECRET and not hmac.compare_digest(x_harness_secret, config.HARNESS_SECRET):
         raise HTTPException(status_code=401, detail="bad secret")
+
+
+ADMIN = "admin"   # the shared secret's caller; never a user id, which is usr_ + 16 hex
+
+
+def require_caller(authorization: str = Header(default=""), x_harness_secret: str = Header(default="")) -> str:
+    """Every route the app calls: a device token acts for its own user, and the shared secret
+    acts as ADMIN (scripts, and app builds from before per-device sign-in until the secret is
+    rotated). Returns the user id or ADMIN. A token that was sent but is unknown is a 401
+    even with the secret, so the phone registers again."""
+    token = authorization.removeprefix("Bearer ").strip() if authorization.startswith("Bearer ") else ""
+    if token:
+        user = devices.user_for(token)
+        if user is None:
+            raise HTTPException(status_code=401, detail="unknown device")
+        return user
+    require_secret(x_harness_secret)
+    return ADMIN
 
 
 def require_device(user: str, authorization: str = Header(default="")) -> None:
@@ -38,10 +56,13 @@ def require_device(user: str, authorization: str = Header(default="")) -> None:
         raise HTTPException(status_code=401, detail="unknown device")
 
 
-def require_device_for(user: str | None, authorization: str) -> None:
+def require_device_for(user: str | None, persona: str, authorization: str) -> None:
     """A planner call that names a person (their id, maybe their Health history) needs that
     person's device token too: the shared secret alone can't read or overwrite anyone's
-    kept history (T12). Demo personas, with no `user`, need only the secret."""
+    kept history (T12). An id sent as `persona` names them as well, since it keys the age
+    check and the audit record. Demo personas need any device token or the secret."""
+    if re.fullmatch(USER_ID, persona):
+        require_device(persona, authorization)
     if user is not None:
         require_device(user, authorization)
 
@@ -50,9 +71,10 @@ class DeviceRequest(BaseModel):
     user: str = Field(pattern=USER_ID)
 
 
-@app.post("/devices", dependencies=[Depends(require_secret)])
+@app.post("/devices", dependencies=[Depends(ratelimit.limit("devices", "DEVICES_PER_HOUR"))])
 def device_register(req: DeviceRequest) -> dict:
-    """Registers this install and returns its own token, once per user (eng review D7)."""
+    """Registers this install and returns its own token, once per user (eng review D7). Open,
+    because the app carries no secret, and capped per caller IP."""
     try:
         return {"token": devices.register(req.user)}
     except devices.AlreadyRegistered:
@@ -209,10 +231,10 @@ def push_token(user: str, req: PushToken) -> dict:
     return {"saved": True}
 
 
-@app.post("/workouts/recommend", dependencies=[Depends(require_secret)])
+@app.post("/workouts/recommend", dependencies=[Depends(require_caller)])
 def workouts_recommend(req: workouts.WorkoutsRequest, authorization: str = Header(default="")) -> dict:
     """The next 7 days: health data (load, sleep, resting HR) + shoe condition + memory → calendar-ready actions."""
-    require_device_for(req.user, authorization)
+    require_device_for(req.user, req.persona, authorization)
     try:
         return workouts.recommend(req)
     except KeyError:
@@ -232,7 +254,8 @@ def shoes_prefetch(persona: str = "jordan") -> dict:
 
 @app.get("/audit/recent", dependencies=[Depends(require_secret)])
 def audit_recent(persona: str | None = None, limit: int = 20) -> dict:
-    """The latest recommendations from the database: what the agent decided, from what, and why."""
+    """The latest recommendations from the database: what the agent decided, from what, and why.
+    Admin only: it lists every person's records."""
     if not store.enabled():
         raise HTTPException(status_code=503, detail="audit log off (no DATABASE_URL)")
     try:
@@ -241,63 +264,78 @@ def audit_recent(persona: str | None = None, limit: int = 20) -> dict:
         raise HTTPException(status_code=502, detail=f"database: {type(exc).__name__}")
 
 
-@app.get("/audit/{rid}", dependencies=[Depends(require_secret)])
-def audit_get(rid: str) -> dict:
-    """One full audit record by the auditId a recommendation returned."""
+@app.get("/audit/{rid}")
+def audit_get(rid: str, caller: str = Depends(require_caller)) -> dict:
+    """One full audit record by the auditId a recommendation returned: to the device of the
+    person it is about, or to admin. Another person's record reads as not found."""
     if not store.enabled():
         raise HTTPException(status_code=503, detail="audit log off (no DATABASE_URL)")
     try:
         rec = store.get_recommendation(rid)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"database: {type(exc).__name__}")
-    if not rec:
+    if not rec or (caller != ADMIN and rec["persona"] != caller):
         raise HTTPException(status_code=404, detail="no such recommendation")
     return rec
 
 
 class VerifyRequest(BaseModel):
-    persona: str
+    persona: str | None = None
 
 
-@app.post("/verify/start", dependencies=[Depends(require_secret)])
-def verify_start(req: VerifyRequest) -> dict:
+def _age_check_for(caller: str, persona: str | None) -> str:
+    """Whose age check: a device only its own person's (it may leave `persona` out); the shared
+    secret names anyone, a demo persona or an id."""
+    if caller != ADMIN:
+        if persona not in (None, caller):
+            raise HTTPException(status_code=403, detail="not this device's person")
+        return caller
+    if not persona:
+        raise HTTPException(status_code=422, detail="persona required")
+    return persona
+
+
+@app.post("/verify/start")
+def verify_start(req: VerifyRequest, caller: str = Depends(require_caller)) -> dict:
     """Start a Persona age check (18+). Returns the session token the app opens Persona's flow with."""
     from harness.identity import gate, persona
+    who = _age_check_for(caller, req.persona)
     if not persona.enabled():
         raise HTTPException(status_code=503, detail="age check off (no PERSONA_API_KEY)")
     try:
-        return gate.start(req.persona)
+        return gate.start(who)
     except persona.PersonaError as exc:
         raise HTTPException(status_code=502, detail=str(exc)[:200])
 
 
-@app.post("/verify/check", dependencies=[Depends(require_secret)])
-def verify_check(req: VerifyRequest) -> dict:
+@app.post("/verify/check")
+def verify_check(req: VerifyRequest, caller: str = Depends(require_caller)) -> dict:
     """After the person finishes Persona's flow: redeem a Privacy Pass on the relay and record the yes/no claim."""
     from harness.identity import gate, persona
+    who = _age_check_for(caller, req.persona)
     try:
-        return gate.check(req.persona)
+        return gate.check(who)
     except persona.PersonaError as exc:
         raise HTTPException(status_code=409 if "no verification" in str(exc) else 502, detail=str(exc)[:200])
 
 
-@app.get("/verify/status", dependencies=[Depends(require_secret)])
-def verify_status(persona: str) -> dict:
+@app.get("/verify/status")
+def verify_status(persona: str | None = None, caller: str = Depends(require_caller)) -> dict:
     from harness.identity import gate
-    return gate.status(persona)
+    return gate.status(_age_check_for(caller, persona))
 
 
 @app.post("/evidence", response_model=EvidenceResponse,
-          dependencies=[Depends(require_secret), Depends(ratelimit.limit("evidence", "EVIDENCE_PER_HOUR"))])
+          dependencies=[Depends(require_caller), Depends(ratelimit.limit("evidence", "EVIDENCE_PER_HOUR"))])
 def evidence(req: EvidenceRequest) -> EvidenceResponse:
     items, live = senso.search(req.purchaseKind, req.query)
     return EvidenceResponse(evidence=items, live=live)
 
 
 @app.post("/shoes/recommend", response_model=ShoesResponse, response_model_exclude_none=True,
-          dependencies=[Depends(require_secret), Depends(ratelimit.limit("shoes", "SHOES_PER_HOUR"))])
+          dependencies=[Depends(require_caller), Depends(ratelimit.limit("shoes", "SHOES_PER_HOUR"))])
 def shoes_recommend(req: ShoesRequest, authorization: str = Header(default="")) -> ShoesResponse:
-    require_device_for(req.user, authorization)
+    require_device_for(req.user, req.persona, authorization)
     try:
         return shoes.recommend(req)
     except KeyError:

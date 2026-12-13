@@ -3,33 +3,35 @@
 The harness picks Jordan's shoes from real web research and returns the app's own `Purchase` shape. The app stays the agent's hands: Swift keeps approval (Order it / Not now / Cancel order), action ids, folding, break-in runs and the calendar. About 30 minutes of Swift.
 
 **Base URL:** `https://api.evergreenwellness.app`
-**Shared secret:** Surya sends it to you privately. Never commit it.
+**Sign-in:** every call carries this install's own device token (`HarnessRequest.send`, section 2). The app has no shared secret: anyone who has the app can read what's inside it. The harness's `HARNESS_SECRET` is for scripts and admin only ([README](README.md#who-may-call-what)).
 
 ## 1. Settings (Settings.bundle/Root.plist)
 
-Add two text fields next to `evidence_url`:
+One text field next to `evidence_url`: `recommend_url`, empty for the deployed harness, or another one such as `http://localhost:8000`.
 
-| Key | Value |
-|---|---|
-| `recommend_url` | `https://api.evergreenwellness.app` |
-| `harness_secret` | the secret from Surya |
+Leave `harness_url` empty: it swaps the *whole* agent. Set `evidence_url` to the same base URL to get live Senso passages in the day-pass beat too.
 
-Leave `harness_url` empty: it swaps the *whole* agent. Set `evidence_url` to the same base URL to get live Senso passages in the day-pass beat too (`/evidence` needs no secret).
+## 2. Sign in, and RecommendClient.swift
 
-## 2. RecommendClient.swift (new, mirrors EvidenceClient)
+`HarnessRequest.send(request, baseURL:, user:)` signs any request:
+
+1. `DeviceAuth` reads the token from the Keychain. A fresh install has none, so it calls `POST /devices {"user": "usr_…"}` (no secret, `DeviceIdentity.userId`) and keeps the `token` it gets. There's one token per harness, so trying a local one doesn't lose the deployed one's.
+2. The request goes out with `Authorization: Bearer <token>`. Without a token it isn't sent.
+3. On a 401 (the harness lost the device, or the person deleted their data) it registers again and retries once.
+
+Registering answers 409 for a user who already has a device and 429 past the cap per IP.
 
 ```swift
 struct RecommendClient: Sendable {
     let baseURL: URL
-    let secret: String
+    var user = DeviceIdentity.userId
     static let timeout: TimeInterval = 6   // the harness answers within 5 s or falls back itself
 
     static func configured() -> RecommendClient? {
         let d = UserDefaults.standard
         let raw = d.string(forKey: "recommend_url")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let secret = d.string(forKey: "harness_secret")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        guard let url = URL(string: raw), url.scheme?.hasPrefix("http") == true, !secret.isEmpty else { return nil }
-        return RecommendClient(baseURL: url, secret: secret)
+        guard let url = raw.isEmpty ? defaultURL : URL(string: raw), url.scheme?.hasPrefix("http") == true else { return nil }
+        return RecommendClient(baseURL: url)
     }
 
     private struct Request: Encodable {
@@ -48,13 +50,12 @@ struct RecommendClient: Sendable {
         var request = URLRequest(url: baseURL.appending(path: "shoes/recommend"), timeoutInterval: Self.timeout)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue(secret, forHTTPHeaderField: "X-Harness-Secret")
         do {
             request.httpBody = try JSONEncoder.contract.encode(Request(
                 persona: persona, now: now, shoes: .init(boughtOn: day(boughtOn), startMiles: startMiles),
                 raceDate: day(raceDate), mandate: mandate))
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
+            let (data, status) = try await HarnessRequest.send(request, baseURL: baseURL, user: user)
+            guard (200..<300).contains(status) else { return nil }
             return try JSONDecoder.contract.decode(Response.self, from: data).purchase
         } catch {
             return nil
@@ -127,7 +128,7 @@ In the Simulator: Demo → "Jordan: shoes near 400 mi". The card should show the
 
 ## 6. Workout recommendations (optional, after the shoes)
 
-`POST /workouts/recommend` with the same header returns Jordan's next 7 days as `AgentAction`s you can append like any other action:
+`POST /workouts/recommend` with the same device token returns Jordan's next 7 days as `AgentAction`s you can append like any other action:
 
 ```json
 {"persona": "jordan", "now": "<demo clock ISO 8601>",
@@ -168,12 +169,12 @@ In the Simulator: Demo → "Jordan: shoes near 400 mi". The card should show the
 
 When the harness has a Persona key, `/shoes/recommend` returns `identity: {required: true, verified: false, ...}` and keeps the purchase `awaitingApproval`. To unlock:
 
-1. `POST /verify/start {"persona": "jordan"}` (with the secret header) → `{sessionToken, claimType, sandbox}`.
+1. `POST /verify/start {}` with the device token → `{sessionToken, claimType, sandbox}`. The check is about the device's own person, so leave `persona` out (another one is a 403).
 2. Open Persona's Relay flow with `sessionToken`: Persona's iOS SDK, or their hosted Relay page in an `SFSafariViewController`. In sandbox you can skip this step for the demo; the claim still passes.
-3. When it closes, `POST /verify/check {"persona": "jordan"}` → `{verified: true, method: "document_selfie", ...}`.
-4. Tick again: purchases now follow the mandate. Show "Verified 18+ by Persona" on the Why screen (`identity.verified`, `identity.method`).
+3. When it closes, `POST /verify/check {}` → `{verified: true, method: "document_selfie", ...}`.
+4. Tick again, with `user` in the `/shoes/recommend` request: purchases now follow the mandate. (Without `user`, a demo persona's own check counts, and only the shared secret can set that one.) Show "Verified 18+ by Persona" on the Why screen (`identity.verified`, `identity.method`).
 
-`GET /verify/status?persona=jordan` reads the state at any time. Only the yes/no claim is stored.
+`GET /verify/status` reads the state at any time. Only the yes/no claim is stored.
 
 
 ## 9. A real person's own week (Apple Health)
