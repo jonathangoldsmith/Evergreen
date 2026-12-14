@@ -103,7 +103,7 @@ struct YourDataView: View {
         var parts: [String] = []
         if info.historyStored { parts.append("\(info.workouts) workouts and \(info.days) days") }
         if info.recommendations > 0 { parts.append("\(info.recommendations) past recommendations") }
-        if events > 0 { parts.append("\(events) answers and choices") }
+        if events > 0 { parts.append("\(events) answers, choices and planned workouts") }
         return "Kept: " + parts.joined(separator: "; ") + "."
     }
 
@@ -117,6 +117,7 @@ struct YourDataView: View {
         guard let client = UserDataClient.configured() else { return }
         do {
             try await client.erase()
+            model.forgetSentOutcomes()
             kept = .erased
         } catch {
             kept = .unreachable

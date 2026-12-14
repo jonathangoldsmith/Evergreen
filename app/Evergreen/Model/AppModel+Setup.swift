@@ -7,8 +7,9 @@ import Foundation
 extension AppModel {
     /// Bump when onboarding gains a step existing users should see.
     static let onboardingVersion = 1
-    /// The consent screen's wording version, stored with each answer.
-    static let consentVersion = 2
+    /// The consent screen's wording version, stored with each answer. 3 added what became of
+    /// each planned workout (evergreen-outcomes-recording.md).
+    static let consentVersion = 3
     private static let deferredKey = "range_setup_deferred_version"
 
     /// An existing user who hasn't seen the newest steps.
@@ -53,7 +54,10 @@ extension AppModel {
         save()
         applyUploadConsent()
         // Declining leaves nothing waiting to go (BN2).
-        if !uploads { outbox.clear() }
+        if !uploads {
+            forgetPlannedWorkouts()
+            outbox.clear()
+        }
         // A "no" never leaves the phone; a "yes" is the first event sent.
         if uploads {
             upload(.consent(research: profile.researchAllowed, version: Self.consentVersion, at: Date(), calendar: calendar), ownAnswer: true)

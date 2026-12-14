@@ -57,7 +57,8 @@ final class EventOutbox {
         while true {
             let batch = Array(pending.prefix(Self.batchSize))
             guard !batch.isEmpty else { break }
-            let events = batch.compactMap { try? JSONDecoder().decode(UploadEvent.self, from: $0.data) }
+            let sent = batch.map(\.data)
+            let events = sent.compactMap { try? JSONDecoder().decode(UploadEvent.self, from: $0) }
             let stored: Set<String>
             do {
                 stored = Set(try await send(events))
@@ -65,7 +66,8 @@ final class EventOutbox {
                 Self.log.info("Outbox kept \(batch.count) events: \(String(describing: error), privacy: .public)")
                 break
             }
-            let done = batch.filter { stored.contains($0.eventId) }
+            // One that changed while it was being sent stays, so its newer copy goes next time.
+            let done = zip(batch, sent).filter { stored.contains($0.eventId) && $0.data == $1 }.map(\.0)
             done.forEach(context.delete)
             try? context.save()
             acknowledged += done.count

@@ -108,7 +108,7 @@ extension AppModel {
             var event = UploadEvent(id: "done-\(StableHash.hex(workout.id, length: 20))", type: "workout_completed",
                                     at: workout.end, calendar: calendar)
             event.activityType = workout.activityType
-            event.minutes = Int((workout.minutes / 5).rounded() * 5)
+            event.minutes = UploadEvent.roundedMinutes(workout.minutes)
             upload(event)
             shared.insert(workout.id)
         }

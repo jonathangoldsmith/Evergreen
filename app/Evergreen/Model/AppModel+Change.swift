@@ -50,13 +50,15 @@ extension AppModel {
     /// "Skip this one", from the sheet, the reminder or the Watch: off the plan, never a
     /// miss or a comeback (D45). The memory stores one "not today" that never becomes a
     /// standing preference (D46). A second skip of a skipped workout does nothing (C3-S4-2).
+    /// `answered` is when the person said it, for an answer that waited (`applyWaitingSkips`).
     @discardableResult
-    func skip(_ item: PlanItem) -> Bool {
+    func skip(_ item: PlanItem, answered: Date? = nil) -> Bool {
+        let at = answered ?? now
         guard !skippedItems.contains(where: { $0.id == item.id }), plan.contains(where: { $0.id == item.id }),
-              item.canChange, item.slot.start > now
+              item.canChange, item.slot.start > at
         else { return false }
         let action = AgentAction(id: "user-skip-\(UUID().uuidString)", kind: .skip, planItemId: item.id, before: item.slot,
-                                 after: item.slot, reason: "You skipped this one.", createdAt: now)
+                                 after: item.slot, reason: "You skipped this one.", createdAt: at)
         record(action)
         save()
         if let memory {
@@ -74,6 +76,32 @@ extension AppModel {
         }
         Task { await tick() }
         return true
+    }
+
+    private static let waitingSkipsKey = "waitingSkips"
+
+    /// "Not today" from the Lock Screen or the Watch while the phone is locked and the plan
+    /// can't be read: kept with its time, and done once Health can be read.
+    func rememberSkip(_ planItemId: String) {
+        var waiting = UserDefaults.standard.dictionary(forKey: Self.waitingSkipsKey) as? [String: Double] ?? [:]
+        waiting[planItemId] = Date().timeIntervalSince1970
+        UserDefaults.standard.set(waiting, forKey: Self.waitingSkipsKey)
+        Self.changeLog.info("A Not today is waiting for the phone to be unlocked")
+    }
+
+    /// Does what `rememberSkip` kept, as of when it was said, so it counts even if the workout
+    /// has started since. One for a workout no longer on the plan is dropped after a day.
+    func applyWaitingSkips() {
+        guard persona.key.isReal,
+              var waiting = UserDefaults.standard.dictionary(forKey: Self.waitingSkipsKey) as? [String: Double], !waiting.isEmpty
+        else { return }
+        for (id, said) in waiting {
+            let answered = Date(timeIntervalSince1970: said)
+            let item = plan.first { $0.id == id }
+            if let item { skip(item, answered: answered) }
+            if item != nil || answered < Date().addingTimeInterval(-86_400) { waiting[id] = nil }
+        }
+        UserDefaults.standard.set(waiting, forKey: Self.waitingSkipsKey)
     }
 
     /// Demo control: Sam at 11:30 AM, when the reminder for his noon walk arrives, with "Not today" (D53).

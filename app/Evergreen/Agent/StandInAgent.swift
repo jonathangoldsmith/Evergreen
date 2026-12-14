@@ -27,9 +27,7 @@ struct StandInAgent: Agent {
         cal.firstWeekday = 2 // weeks start on Monday
         let day = cal.startOfDay(for: s.now)
 
-        let counted = Self.mergeDuplicates(s.workouts)
-            .filter { $0.minutes >= 10 && $0.start <= s.now }
-            .sorted { $0.start < $1.start }
+        let counted = Self.counted(s.workouts, now: s.now)
         let history = counted.filter { $0.start < day }
 
         // Normal and goal: 10% more than the last 4 weeks, rounded up (plan item 1).
@@ -49,23 +47,12 @@ struct StandInAgent: Agent {
         let weekStart = cal.dateInterval(of: .weekOfYear, for: day)?.start ?? day
         let weekDone = counted.filter { $0.start >= weekStart }.count
 
-        // Completions: each workout finishes the first open item that day whose
-        // window hadn't already passed when the workout started.
         let plan = s.plan.sorted { $0.slot.start < $1.slot.start }
-        var completions: [Completion] = []
-        var done = Set<String>()
-        for workout in counted {
-            guard let item = plan.first(where: {
-                !done.contains($0.id)
-                    && cal.isDate($0.slot.start, inSameDayAs: workout.start)
-                    && $0.slot.end.addingTimeInterval(Self.grace) >= workout.start
-            }) else { continue }
-            done.insert(item.id)
-            completions.append(Completion(
-                planItemId: item.id, workoutId: workout.id,
-                points: item.points, comeback: item.source == .comeback
-            ))
+        let completions = Self.finished(plan, by: counted, calendar: cal).map { item, workout in
+            Completion(planItemId: item.id, workoutId: workout.id,
+                       points: item.points, comeback: item.source == .comeback)
         }
+        let done = Set(completions.map(\.planItemId))
 
         var actions: [AgentAction] = []
         let known = Set(s.actions.map(\.id)).union(s.undoneActionIds)
@@ -125,6 +112,28 @@ struct StandInAgent: Agent {
             weekDone: weekDone,
             normal: normal
         )
+    }
+
+    /// The workouts that count: 10 minutes or more, already started, each once, oldest first.
+    static func counted(_ workouts: [Workout], now: Date) -> [Workout] {
+        mergeDuplicates(workouts).filter { $0.minutes >= 10 && $0.start <= now }.sorted { $0.start < $1.start }
+    }
+
+    /// What finished what: each workout finishes the first open item that day whose window
+    /// hadn't already passed when the workout started. Today's done marks and the recorded
+    /// outcomes (`AppModel+Outcomes`) both use it. `workouts` are `counted`.
+    static func finished(_ plan: [PlanItem], by workouts: [Workout], calendar: Calendar) -> [(item: PlanItem, workout: Workout)] {
+        let plan = plan.sorted { $0.slot.start < $1.slot.start }
+        var pairs: [(item: PlanItem, workout: Workout)] = []
+        for workout in workouts {
+            guard let item = plan.first(where: { item in
+                !pairs.contains { $0.item.id == item.id }
+                    && calendar.isDate(item.slot.start, inSameDayAs: workout.start)
+                    && item.slot.end.addingTimeInterval(grace) >= workout.start
+            }) else { continue }
+            pairs.append((item, workout))
+        }
+        return pairs
     }
 
     /// Same-type workouts overlapping by more than half of the shorter one count

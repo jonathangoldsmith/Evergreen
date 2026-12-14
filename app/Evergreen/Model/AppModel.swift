@@ -13,7 +13,12 @@ final class AppModel {
     private(set) var persona: Persona
     /// What Evergreen last read from Apple Health, for the person's own week (`.me`).
     /// Apple Health as last read; `health` is this with the person's ratings on top.
-    private var healthRead = HealthHistory.cached()
+    private var healthRead = HealthHistory()
+    /// iOS started the app while the phone was locked, so the saved history can't be opened yet.
+    /// A week built now would be a stranger's, so a real person's plan waits (`waitsForHealth`).
+    var healthIsLocked = false
+    /// When Apple Health last answered; nil before the first read.
+    var healthReadAt: Date? { healthRead.readAt }
     /// The person's Health history, each workout carrying the rating they gave in Evergreen (D16).
     var health: HealthHistory {
         var history = healthRead
@@ -26,6 +31,15 @@ final class AppModel {
     /// The Trends sheet is open (TODOS item 5). The demo beat opens it too.
     var showsTrends = false
     @ObservationIgnored let healthReader = HealthReader()
+    /// Reads Apple Health and keeps a copy for the next launch; nil when it couldn't be read.
+    /// Tests pass their own.
+    @ObservationIgnored var readHealth: (Calendar) async -> HealthHistory? = { calendar in
+        let read = await HealthReader().read(now: Date(), calendar: calendar)
+        read?.saveToCache()
+        return read
+    }
+    /// The copy `readHealth` kept; nil while the phone is locked. Tests pass their own.
+    @ObservationIgnored var savedHistory: () -> HealthHistory? = { HealthHistory.cached() }
     /// The last good answer, decoded once from `run.lastResponse`.
     private(set) var response: TickResponse?
     private(set) var offline = false
@@ -149,12 +163,11 @@ final class AppModel {
         calendarAccess = calendarSync.access
         persona = Persona.load(run.personaKey, storyDay: today)
         response = nil
+        let history = HealthHistory.cached()
+        healthRead = history ?? HealthHistory()
+        healthIsLocked = history == nil
         if run.storyDay != today {
-            // A new day is a new story day. A demo person's run starts over; a
-            // real person's decisions carry on (eng review D4).
-            run.startDay(today, keepingHistory: persona.key.isReal, in: context)
-            demoLearningIsStale = true
-            forgetDemoRatings()
+            beginDay(today)
         } else {
             response = run.lastResponse.flatMap { try? JSONDecoder.contract.decode(TickResponse.self, from: $0) }
         }
@@ -323,6 +336,30 @@ final class AppModel {
 
     // MARK: Agent
 
+    /// Moves to today when the day has changed since the app started: iOS can keep it in
+    /// memory for days, so a launch isn't enough. Called when the app comes forward, and on
+    /// every tick for a real person; a demo person's story never restarts mid-demo.
+    func startNewDayIfNeeded() {
+        let today = calendar.startOfDay(for: Date())
+        guard run.storyDay != today else { return }
+        persona = Persona.load(persona.key, storyDay: today)
+        beginDay(today)
+        save()
+    }
+
+    /// A new day is a new story day. A demo person's run starts over; a real
+    /// person's decisions carry on (eng review D4).
+    private func beginDay(_ today: Date) {
+        run.startDay(today, keepingHistory: persona.key.isReal, in: context)
+        response = nil
+        demoLearningIsStale = true
+        forgetDemoRatings()
+    }
+
+    /// A real person's week comes from their history, so nothing is planned, put on the
+    /// calendar or sent to the Watch until it can be read.
+    var waitsForHealth: Bool { persona.key.isReal && healthIsLocked }
+
     /// Ticks now, then every minute while the app is on screen, so a window that
     /// passes with the app open is still noticed.
     func keepTicking() async {
@@ -336,7 +373,8 @@ final class AppModel {
         // No agent during onboarding: before the training-calendar step a
         // Runna run reads as a meeting, and it moved Evergreen's run (with a
         // notification) mid-onboarding. `completeOnboarding` ticks first.
-        guard onboarded else { return }
+        guard onboarded, !waitsForHealth else { return }
+        if persona.key.isReal { startNewDayIfNeeded() }
         // Before the snapshot, so the calendar rule sees a learned time, not the old one.
         await refreshLearned()
         recordUnansweredWeeks()
@@ -373,6 +411,7 @@ final class AppModel {
             // Keep the last good screen up with a quiet label (design D5).
             offline = true
         }
+        recordPlannedWorkouts()
         await syncMemory()
     }
 
@@ -521,6 +560,7 @@ final class AppModel {
     }
 
     private func scheduleNotifications() async {
+        guard !waitsForHealth else { return }
         // A swap's run already had its notes and morning check; no 30-minute reminder too (R9).
         let upcoming = plan.filter { completion(for: $0) == nil && $0.source != .swap }
         await notifier.scheduleReminders(for: upcoming)
@@ -548,14 +588,18 @@ final class AppModel {
 
     /// Reads Apple Health again (on launch and when the app comes forward, for
     /// the person's own week) and re-plans when anything changed.
+    /// A read that fails keeps the last history: no answer isn't "no workouts".
     func refreshHealth() async {
-        guard healthReader.isAvailable else { return }
-        let read = await healthReader.read(now: Date(), calendar: calendar)
+        // Unlocked since, but Health still doesn't answer: the saved copy can be opened now.
+        guard let read = await readHealth(calendar) ?? (healthIsLocked ? savedHistory() : nil) else { return }
         let changed = read.workouts != healthRead.workouts || read.days != healthRead.days
+        let wasLocked = healthIsLocked
         healthRead = read
-        read.saveToCache()
+        healthIsLocked = false
+        if wasLocked { save() }                 // what waited: the calendar, the reminders, the Watch
+        applyWaitingSkips()
         shareFinishedWorkouts()
-        if changed, persona.key.isReal { await tick() }
+        if changed || wasLocked, persona.key.isReal { await tick() }
     }
 
     /// Asks for Apple Health (if it hasn't been) and switches to the person's own week.
@@ -742,6 +786,7 @@ final class AppModel {
         response = nil
         demoLearningIsStale = true
         forgetDemoRatings()
+        forgetPlannedWorkouts()
     }
 
     /// Saves the run, refreshes what views read, then brings the
@@ -789,7 +834,7 @@ final class AppModel {
     /// minus anything undone. Without access the plan stays in the app.
     private func syncCalendar() {
         calendarAccess = calendarSync.access
-        guard calendarAccess == .on else { return }
+        guard calendarAccess == .on, !waitsForHealth else { return }
         var reasons: [String: String] = [:]
         for action in appliedActions where !isUndone(action) {
             if let id = action.planItemId { reasons[id] = action.reason }
