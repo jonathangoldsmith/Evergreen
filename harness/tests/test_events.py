@@ -1,6 +1,7 @@
 """POST /users/{u}/events (plan item 9, eng review D1) and delete_user's DDL walk (E8)."""
 import json
 import re
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -182,3 +183,78 @@ def test_misses_and_comebacks_are_stored(db):
     assert post([miss, offered]).status_code == 200
     assert post([{**offered, "id": "comeback-x-00000001", "action": "accepted"}]).status_code == 422
     assert len(db["events"]) == 2
+
+
+# --- what becomes of each planned workout (docs/designs/evergreen-outcomes-recording.md) ---
+
+def planned(**over):
+    e = {"id": "planned-0123456789abcdef0123", "type": "planned", "at": "2026-12-16T09:05:00-08:00",
+         "day": "2026-12-16", "activityType": "Running", "plannedHour": 7, "plannedMinutes": 45, "hour": 8, "minutes": 35,
+         "timeBy": "learned", "lengthBy": "person", "putBack": False, "guess": "moderate", "outcome": "done",
+         "didActivityType": "Running", "didMinutes": 35, "felt": "easy"}
+    e.update(over)
+    return {k: v for k, v in e.items() if v is not None}
+
+
+def usual(**over):
+    e = {"id": "usual-0123456789abcdef0123", "type": "usual", "at": "2026-12-16T09:05:00-08:00", "action": "said",
+         "about": "length", "reason": "too_long", "activityType": "Running", "weekday": 3, "hour": 7}
+    e.update(over)
+    return {k: v for k, v in e.items() if v is not None}
+
+
+MISSED = {"outcome": "missed", "didActivityType": None, "didMinutes": None, "felt": None}
+
+
+def test_a_planned_workouts_outcome_updates_in_place(db):
+    """A Watch can sync the workout, and a rating can come, after it was first counted as missed."""
+    assert post([planned(**MISSED)]).status_code == 200
+    r = post([planned()])
+    assert r.json()["stored"] == ["planned-0123456789abcdef0123"]
+    assert len(db["events"]) == 1
+    assert post([planned(id="planned-ffffffffffffffff0123", newDay="2026-12-17", timeBy="person")]).status_code == 200
+    kept = json.loads(db["events"][(USER, "planned-0123456789abcdef0123")][-1])
+    assert kept["outcome"] == "done" and kept["felt"] == "easy" and kept["timeBy"] == "learned"
+
+
+def test_usual_answers_given_and_taken_back_are_stored_once(db):
+    said = usual()
+    forgot = usual(id="usual-ffffffffffffffff0123", action="forgot", about="time", reason="too_early", activityType=None)
+    assert post([said, forgot]).status_code == 200
+    assert post([{**said, "weekday": 5}]).status_code == 200            # a retry never changes a stored answer
+    assert len(db["events"]) == 2
+    assert json.loads(db["events"][(USER, said["id"])][-1])["weekday"] == 3
+
+
+@pytest.mark.parametrize("bad", [
+    planned(title="Long run"),                       # no titles, places or times to the minute
+    planned(place="Lake Merritt"),
+    planned(start="2026-12-16T08:10:00-08:00"),
+    planned(outcome="forgot"),
+    planned(timeBy="agent"),
+    planned(felt="7"),                               # a word, never a score
+    planned(**{**MISSED, "felt": "hard"}),           # only a finished workout was felt, or had a length
+    planned(**{**MISSED, "didMinutes": 20}),
+    usual(about="place"),
+    usual(weekday=0),
+    usual(cut=25),                                   # what they picked is on the planned rows
+])
+def test_planned_and_usual_events_are_strict(db, bad):
+    assert post([bad]).status_code == 422
+    assert db["events"] == {}
+
+
+def test_delete_erases_planned_workouts_and_usual_answers(db):
+    post([planned(), usual()])
+    assert client.delete(f"/users/{USER}").json()["deleted"]["guardrail_events"] == 2
+    assert db["events"] == {}
+
+
+def test_the_apps_own_events_are_accepted(db):
+    """The same events OutcomesTests.swift builds, so an app build can't send what this server refuses."""
+    fixture = Path(__file__).resolve().parents[2] / "contract" / "fixtures" / "outcome-events.json"
+    sent = [{**e, "id": f"{e['type']}-{n:020d}"} for n, e in enumerate(json.loads(fixture.read_text())["events"])]
+    assert post(sent).json()["stored"] == [e["id"] for e in sent]
+    for event in sent:
+        kept = json.loads(db["events"][(USER, event["id"])][-1])
+        assert {k: kept[k] for k in event if k != "at"} == {k: v for k, v in event.items() if k != "at"}

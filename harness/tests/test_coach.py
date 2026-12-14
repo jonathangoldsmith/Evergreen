@@ -181,3 +181,15 @@ def test_a_bad_token_in_the_body_reads_inactive(db):
 def test_old_path_links_still_open(db):
     made = share(name="Sam")
     assert "Sam" in page(made["token"]).text
+
+
+def test_planned_workouts_and_usual_answers_never_reach_the_coach_page(db):
+    """They are for checking whether plan changes help, not for sharing (evergreen-outcomes-recording.md, K5)."""
+    events(flag(), choice(), PAIN, WEEK)
+    before = page(share(feelings=True)["token"]).text
+    events({"id": "planned-0123456789abcdef0123", "type": "planned", "at": "2026-11-21T09:05:00-08:00", "day": "2026-11-21",
+            "activityType": "Rowing", "plannedHour": 7, "plannedMinutes": 47, "hour": 7, "minutes": 47, "outcome": "missed"},
+           {"id": "usual-0123456789abcdef0123", "type": "usual", "at": "2026-11-21T09:05:00-08:00", "action": "said",
+            "about": "easy", "reason": "too_hard", "activityType": "Rowing", "weekday": 6, "hour": 7})
+    after = page(share(feelings=True)["token"]).text
+    assert after == before and "Rowing" not in after
