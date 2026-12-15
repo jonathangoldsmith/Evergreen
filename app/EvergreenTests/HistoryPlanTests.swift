@@ -68,6 +68,46 @@ struct HistoryPlanTests {
                                    insights: insights) == "A short walk to start while I learn your routine.")
     }
 
+    /// The first walk is tomorrow, and it's still there when tomorrow comes; then the same two weekdays every week.
+    @Test func aStarterWalkIsStillThereOnItsDay() throws {
+        let first = try #require(HistoryPlan.items([], storyDay: Self.storyDay, calendar: Self.cal).first)
+        #expect(first.id == "plan-me-2026-11-21-walking")
+        var walked: [Int] = []
+        for day in 0...14 {
+            let date = try #require(Self.cal.date(byAdding: .day, value: day, to: Self.storyDay))
+            let items = HistoryPlan.items([], storyDay: date, calendar: Self.cal, starterFrom: Self.storyDay)
+            #expect(items.count == 2)
+            if items.contains(where: { Self.cal.isDate($0.slot.start, inSameDayAs: date) }) { walked.append(day) }
+        }
+        #expect(walked == [1, 3, 8, 10])
+    }
+
+    /// Two Saturdays walked make Saturday a usual day. Monday's walk stays beside it until Monday is one too.
+    @Test func aWalkThatBecomesUsualDoesNotTakeTheOtherAway() throws {
+        func walk(_ day: Int) -> Workout { Self.at(-day, 12, for: 30, "Walking") }
+        func plan(_ workouts: [Workout], on day: Int, from start: Date? = Self.storyDay) throws -> [String] {
+            let date = try #require(Self.cal.date(byAdding: .day, value: day, to: Self.storyDay))
+            return HistoryPlan.items(workouts, storyDay: date, calendar: Self.cal, starterFrom: start).map(\.id)
+        }
+        #expect(try plan([walk(1), walk(3), walk(8)], on: 9) == ["plan-me-2026-11-30-walking", "plan-me-2026-12-05-walking"])
+        #expect(try plan([walk(1), walk(3), walk(8), walk(10)], on: 11).count == 2)
+        // Their own days win: two usual days need no starter walk.
+        let runs = [2, 4, 9, 11].map { Self.at(-$0, 7, for: 30) }
+        #expect(try plan(runs, on: 12).allSatisfy { $0.hasSuffix("running") })
+        // Someone who arrived with one weekly run never asked for walks, and after 4 weeks one day is their routine.
+        let weekly = [Self.at(-1, 7, for: 30), Self.at(-8, 7, for: 30)]
+        #expect(try plan(weekly, on: 9, from: nil).count == 1)
+        #expect(try plan([22, 29].map { Self.at(-$0, 7, for: 30) }, on: 30).count == 1)
+    }
+
+    /// A walk whose time had passed when the day's plan was made isn't a miss.
+    @Test func aStarterWalkAlreadyPastIsLeftOut() throws {
+        let day = try #require(Self.cal.date(byAdding: .day, value: 1, to: Self.storyDay))
+        let late = try #require(Self.cal.date(bySettingHour: 20, minute: 0, second: 0, of: day))
+        let items = HistoryPlan.items([], storyDay: day, calendar: Self.cal, madeAt: late, starterFrom: Self.storyDay)
+        #expect(items.map(\.id) == ["plan-me-2026-11-23-walking"])
+    }
+
     @Test func reasonsCiteThePersonsOwnPattern() throws {
         let items = HistoryPlan.items(Self.month, storyDay: Self.storyDay, calendar: Self.cal)
         let insights = TrainingInsights(workouts: Self.month, storyDay: Self.storyDay, calendar: Self.cal)

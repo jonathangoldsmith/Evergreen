@@ -91,7 +91,7 @@ extension AppModel {
         if let changed = changeReason(for: item) { return changed }
         if persona.key.isReal {
             return HistoryPlan.reason(for: item, workouts: health.workouts, storyDay: storyDay, calendar: .current,
-                                      insights: insights)
+                                      insights: insights, starterFrom: starterFrom)
         }
         guard let focus = PinnedPlan.focus(for: item.id, key: persona.key) else { return nil }
         let data = insights

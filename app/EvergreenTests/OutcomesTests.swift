@@ -121,7 +121,11 @@ struct OutcomesTests {
         let rows = try Self.rows(model)
         try #require(rows.count >= 3)
         for (n, row) in rows.enumerated() { _ = try Self.age(row, endedHoursAgo: Double(5 - n) * 24) }
-        await Self.readHealth(model)
+        // No workout in those days: late in the evening the history's own land on them.
+        let older = RealWeekTests.history().workouts.filter { $0.start < Date().addingTimeInterval(-8 * 86_400) }
+        model.readHealth = { _ in HealthHistory(workouts: older, readAt: Date()) }
+        await model.refreshHealth()
+        await model.tick()
         let sent = Self.waiting(model, "planned")
         #expect(sent.count == rows.count && sent.allSatisfy { $0.outcome == "missed" })
         #expect(Set(sent.map(\.day)).count == rows.count)

@@ -14,9 +14,19 @@ final class AppModel {
     /// What Evergreen last read from Apple Health, for the person's own week (`.me`).
     /// Apple Health as last read; `health` is this with the person's ratings on top.
     private var healthRead = HealthHistory()
-    /// iOS started the app while the phone was locked, so the saved history can't be opened yet.
-    /// A week built now would be a stranger's, so a real person's plan waits (`waitsForHealth`).
+    /// The person's history can't be opened yet: iOS started the app while the phone was locked,
+    /// or onboarding just ended and Health hasn't answered. A week built now would be a
+    /// stranger's, so a real person's plan waits (`waitsForHealth`).
     var healthIsLocked = false
+    /// The day someone with no routine yet started on the starter walks (`HistoryPlan.starterWalks`);
+    /// nil for a person who arrived with one.
+    var starterFrom = UserDefaults.standard.object(forKey: AppModel.starterFromKey) as? Date {
+        didSet { UserDefaults.standard.set(starterFrom, forKey: Self.starterFromKey) }
+    }
+    static let starterFromKey = "starterWeekFrom"
+    /// Demo people are only for demos: with the demo controls off, the week is the person's own.
+    /// Tests pass their own.
+    @ObservationIgnored var demoControlsOn: () -> Bool = { UserDefaults.standard.bool(forKey: "demo_controls") }
     /// When Apple Health last answered; nil before the first read.
     var healthReadAt: Date? { healthRead.readAt }
     /// The person's Health history, each workout carrying the rating they gave in Evergreen (D16).
@@ -200,7 +210,7 @@ final class AppModel {
     /// Jordan's pinned demo week, or a real person's week from their own history.
     var basePlan: [PlanItem] {
         let items = persona.key.isReal
-            ? HistoryPlan.items(health.workouts, storyDay: storyDay, calendar: calendar, madeAt: run.planMadeAt)
+            ? HistoryPlan.items(health.workouts, storyDay: storyDay, calendar: calendar, madeAt: run.planMadeAt, starterFrom: starterFrom)
             : PinnedPlan.items(for: persona.key, storyDay: storyDay)
         // One plan per day (item 1): a training calendar's run wins over
         // Evergreen's own workout that day, and a return-plan session wins over both (item 21).
@@ -374,7 +384,12 @@ final class AppModel {
         // Runna run reads as a meeting, and it moved Evergreen's run (with a
         // notification) mid-onboarding. `completeOnboarding` ticks first.
         guard onboarded, !waitsForHealth else { return }
-        if persona.key.isReal { startNewDayIfNeeded() }
+        if persona.key.isReal {
+            startNewDayIfNeeded()
+            if starterFrom == nil, HistoryPlan.usualWeek(health.workouts, storyDay: storyDay, calendar: calendar).isEmpty {
+                starterFrom = storyDay
+            }
+        }
         // Before the snapshot, so the calendar rule sees a learned time, not the old one.
         await refreshLearned()
         recordUnansweredWeeks()
@@ -560,7 +575,8 @@ final class AppModel {
     }
 
     private func scheduleNotifications() async {
-        guard !waitsForHealth else { return }
+        // Before onboarding ends the plan is still a demo person's.
+        guard onboarded, !waitsForHealth else { return }
         // A swap's run already had its notes and morning check; no 30-minute reminder too (R9).
         let upcoming = plan.filter { completion(for: $0) == nil && $0.source != .swap }
         await notifier.scheduleReminders(for: upcoming)
@@ -573,15 +589,35 @@ final class AppModel {
     func completeOnboarding() {
         calendarSync.removeAllEvents(around: storyDay)
         todayIsLoaded = false
+        if !demoControlsOn() { startOwnWeek() }
         run.onboarded = true
         save()
-        // With workouts in Apple Health, the week is the person's own; without, Jordan's demo week.
+        // For a demo, Jordan's week stays unless Apple Health has workouts.
         Task {
             await refreshHealth()
             if !health.workouts.isEmpty, !persona.key.isReal { switchPerson(to: .me) }
             await tick()
             todayIsLoaded = true
         }
+    }
+
+    /// Demo controls turned off, or never on: anyone left on a demo person gets their own week.
+    func leaveDemoIfOff() {
+        guard onboarded, !persona.key.isReal, !demoControlsOn() else { return }
+        calendarSync.removeAllEvents(around: storyDay)
+        startOwnWeek()
+        save()
+    }
+
+    /// The person's own week, planned once Apple Health has answered: from their history, or
+    /// the starter walks when there is none or they said no.
+    private func startOwnWeek() {
+        guard !persona.key.isReal else { return }
+        run.persona = PersonaKey.me.rawValue
+        clearRun(storyDay: storyDay)
+        persona = Persona.load(.me, storyDay: storyDay)
+        starterFrom = nil
+        healthIsLocked = true
     }
 
     // MARK: Apple Health
@@ -640,6 +676,7 @@ final class AppModel {
 
     func switchPerson(to key: PersonaKey, clock: Int? = nil, demo: ((Persona) -> DemoConditions)? = nil) {
         run.persona = key.rawValue
+        if key.isReal { starterFrom = nil }
         clearRun(storyDay: storyDay)
         persona = Persona.load(key, storyDay: storyDay)
         run.clockMinutes = clock
@@ -834,7 +871,8 @@ final class AppModel {
     /// minus anything undone. Without access the plan stays in the app.
     private func syncCalendar() {
         calendarAccess = calendarSync.access
-        guard calendarAccess == .on, !waitsForHealth else { return }
+        // Allowing the calendar is a step of onboarding, when the plan is still a demo person's.
+        guard calendarAccess == .on, onboarded, !waitsForHealth else { return }
         var reasons: [String: String] = [:]
         for action in appliedActions where !isUndone(action) {
             if let id = action.planItemId { reasons[id] = action.reason }
