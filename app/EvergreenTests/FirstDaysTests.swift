@@ -17,9 +17,14 @@ struct FirstDaysTests {
         return model
     }
 
-    /// Waits for the first plan, which comes after Apple Health answers.
+    /// Waits for what onboarding started: its own read of Apple Health, then the first plan.
     static func settle(_ model: AppModel) async throws {
-        for _ in 0..<100 where !model.todayIsLoaded { try await Task.sleep(for: .milliseconds(20)) }
+        try await wait { model.todayIsLoaded }
+    }
+
+    /// Up to 10 seconds, for a slow test machine.
+    static func wait(until done: () -> Bool) async throws {
+        for _ in 0..<500 where !done() { try await Task.sleep(for: .milliseconds(20)) }
     }
 
     @Test(arguments: [true, false])

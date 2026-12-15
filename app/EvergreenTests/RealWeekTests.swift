@@ -29,6 +29,7 @@ struct RealWeekTests {
         model.completeOnboarding()
         model.switchPerson(to: .me)
         await model.refreshHealth()
+        try await FirstDaysTests.settle(model)
         await model.tick()
         return model
     }
@@ -106,6 +107,7 @@ struct RealWeekTests {
         model.completeOnboarding()
         model.switchPerson(to: .me)
         await model.refreshHealth()
+        try await FirstDaysTests.settle(model)                        // so onboarding's own read can't be the one that opens it
         await model.tick()
         #expect(model.healthIsLocked && model.response == nil)        // no week was made up
         #expect(try model.context.fetch(FetchDescriptor<PlannedWorkout>()).isEmpty)
@@ -114,7 +116,10 @@ struct RealWeekTests {
 
         model.savedHistory = { history }                              // unlocked, before Health itself answers
         await model.refreshHealth()
-        #expect(!model.healthIsLocked && model.response != nil)
+        #expect(!model.healthIsLocked)
+        // The skip plans again, and the newest plan is the one that counts.
+        try await FirstDaysTests.wait { model.response != nil }
+        #expect(model.response != nil)
         #expect(model.skippedItems.map(\.id) == [id])
     }
 
