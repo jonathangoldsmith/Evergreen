@@ -24,9 +24,10 @@ struct HealthReader: Sendable {
     var isAvailable: Bool { HKHealthStore.isHealthDataAvailable() }
 
     /// Everything readable now. Types the person declined simply come back empty
-    /// (HealthKit never says which reads were refused).
-    func read(now: Date = Date(), calendar: Calendar = .current) async -> HealthHistory {
-        guard isAvailable else { return HealthHistory() }
+    /// (HealthKit never says which reads were refused). Nil when the workouts couldn't be
+    /// read at all, as on a locked phone, where iOS encrypts Health: that isn't "no workouts".
+    func read(now: Date = Date(), calendar: Calendar = .current) async -> HealthHistory? {
+        guard isAvailable else { return nil }
         let store = Permissions.healthStore
         let today = calendar.startOfDay(for: now)
         let workoutsFrom = calendar.date(byAdding: .day, value: -Self.workoutDays, to: today) ?? today
@@ -37,7 +38,8 @@ struct HealthReader: Sendable {
                                           store, from: daysFrom, to: now, calendar: calendar)
         async let variability = dailyAverages(.heartRateVariabilitySDNN, .secondUnit(with: .milli),
                                               store, from: workoutsFrom, to: now, calendar: calendar)
-        let (w, s, r, v) = await (workouts, sleep, resting, variability)
+        let (read, s, r, v) = await (workouts, sleep, resting, variability)
+        guard let w = read else { return nil }
         let days = Set(s.keys).union(r.keys).union(v.keys).sorted().map {
             HealthHistory.Day(date: $0, sleepMin: s[$0], restingHeartRate: r[$0], hrv: v[$0])
         }
@@ -46,10 +48,10 @@ struct HealthReader: Sendable {
 
     // MARK: Workouts
 
-    private func workouts(_ store: HKHealthStore, from: Date, to: Date) async -> [Workout] {
+    private func workouts(_ store: HKHealthStore, from: Date, to: Date) async -> [Workout]? {
         let predicate = HKQuery.predicateForSamples(withStart: from, end: to)
         let query = HKSampleQueryDescriptor(predicates: [.workout(predicate)], sortDescriptors: [SortDescriptor(\.startDate)])
-        guard let samples = try? await query.result(for: store) else { return [] }
+        guard let samples = try? await query.result(for: store) else { return nil }
         var workouts: [Workout] = []
         for sample in samples {
             var workout = Self.workout(sample)

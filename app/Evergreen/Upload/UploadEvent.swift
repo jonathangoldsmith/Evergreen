@@ -37,6 +37,25 @@ struct UploadEvent: Codable, Hashable, Sendable {
     var minutes: Int?
     var action: String?
     var points: Int?
+    // What became of a planned workout, and "usually" answers (evergreen-outcomes-recording.md).
+    var day: String?
+    var newDay: String?
+    var plannedHour: Int?
+    var plannedMinutes: Int?
+    var hour: Int?
+    var timeBy: String?
+    var lengthBy: String?
+    var easeBy: String?
+    var skipBy: String?
+    var putBack: Bool?
+    var guess: String?
+    var outcome: String?
+    var didActivityType: String?
+    var didMinutes: Int?
+    var felt: String?
+    var about: String?
+    var reason: String?
+    var weekday: Int?
 
     init(id: String, type: String, at: Date, calendar: Calendar = .current) {
         self.id = id
@@ -51,6 +70,10 @@ struct UploadEvent: Codable, Hashable, Sendable {
     static func day(_ date: Date, calendar: Calendar) -> String {
         Date.ISO8601FormatStyle(timeZone: calendar.timeZone).year().month().day().format(date)
     }
+
+    /// A workout's length as it's sent: to the nearest 5 minutes, and a day at most. The server
+    /// refuses a longer one with its whole batch, and a Watch workout nobody stopped can be.
+    static func roundedMinutes(_ minutes: Double) -> Int { min(1440, Int((minutes / 5).rounded()) * 5) }
 
     // MARK: The event types
 
@@ -140,6 +163,51 @@ struct UploadEvent: Codable, Hashable, Sendable {
         e.points = points
         return e
     }
+
+    /// A planned workout and what became of it. Hours and lengths, never a time, title or place;
+    /// `felt` is only the person's own rating. The newest upload wins.
+    static func planned(_ plan: PlannedRecord, outcome: PlannedRecord.Outcome, did: Workout?, at: Date, calendar: Calendar) -> UploadEvent {
+        var e = UploadEvent(id: "planned-\(StableHash.hex(plan.itemId, length: 20))", type: "planned", at: at, calendar: calendar)
+        e.day = day(plan.plannedStart, calendar: calendar)
+        let newDay = day(plan.start, calendar: calendar)
+        e.newDay = newDay == e.day ? nil : newDay
+        e.activityType = plan.activityType
+        e.plannedHour = calendar.component(.hour, from: plan.plannedStart)
+        e.plannedMinutes = plan.plannedMinutes
+        e.hour = calendar.component(.hour, from: plan.start)
+        e.minutes = plan.minutes
+        e.timeBy = plan.timeBy?.rawValue
+        e.lengthBy = plan.lengthBy?.rawValue
+        e.easeBy = plan.easeBy?.rawValue
+        e.skipBy = plan.skipBy?.rawValue
+        e.putBack = plan.putBack
+        e.guess = plan.guess?.rawValue
+        e.outcome = outcome.rawValue
+        if outcome == .done, let did {
+            e.didActivityType = did.activityType
+            e.didMinutes = roundedMinutes(did.minutes)
+            e.felt = did.ratedBy == .person ? did.effort.map { Intensity.word(for: $0).rawValue } : nil
+        }
+        return e
+    }
+
+    /// A "usually" answer given or taken back. A usual time covers its weekday and hour whatever
+    /// the activity, so it names none; what the person picked shows on the planned workouts.
+    static func usual(said: Bool, about: UsualAnswer, reason: String, activityType: String?, weekday: Int, hour: Int,
+                      at: Date, calendar: Calendar) -> UploadEvent {
+        let seed = "\(said)|\(about.rawValue)|\(activityType ?? "")|\(weekday)|\(hour)|\(at.timeIntervalSince1970)"
+        var e = UploadEvent(id: "usual-\(StableHash.hex(seed, length: 20))", type: "usual", at: at, calendar: calendar)
+        e.action = said ? "said" : "forgot"
+        e.about = about.rawValue
+        e.reason = reason
+        e.activityType = activityType
+        e.weekday = weekday
+        e.hour = hour
+        return e
+    }
+
+    /// What a "usually" answer is about.
+    enum UsualAnswer: String, Sendable { case time, length, easy, off }
 
     static func consent(research: Bool, version: Int, at: Date, calendar: Calendar) -> UploadEvent {
         var e = UploadEvent(id: "consent-\(Int(at.timeIntervalSince1970))", type: "consent", at: at, calendar: calendar)

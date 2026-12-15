@@ -27,11 +27,14 @@ struct HealthHistory: Codable, Equatable, Sendable {
         URL.applicationSupportDirectory.appending(path: "health-history.json")
     }
 
-    static func cached() -> HealthHistory {
-        guard let data = try? Data(contentsOf: cacheURL),
-              let history = try? JSONDecoder.contract.decode(HealthHistory.self, from: data)
-        else { return HealthHistory() }
-        return history
+    /// The last-read history, or an empty one when there is none yet. Nil when there is one that
+    /// can't be opened: the file is encrypted while the phone is locked, and iOS can start the app
+    /// then for a Watch workout or a Lock Screen answer.
+    static func cached(at url: URL = cacheURL) -> HealthHistory? {
+        guard let data = try? Data(contentsOf: url) else {
+            return FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) ? nil : HealthHistory()
+        }
+        return (try? JSONDecoder.contract.decode(HealthHistory.self, from: data)) ?? HealthHistory()
     }
 
     func saveToCache() {

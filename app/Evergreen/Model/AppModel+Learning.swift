@@ -112,8 +112,17 @@ extension AppModel {
             cut: question.reason == .tooLong ? question.cut : nil, easy: question.reason == .tooHard,
             now: Date(), sending: sendsMemoryEvents
         )
-        if stored { await refreshLearned() }
-        return stored
+        guard stored else { return false }
+        let about: UploadEvent.UsualAnswer = switch question.reason {
+        case .tooEarly, .tooLate: .time
+        case .tooLong: .length
+        case .tooHard: .easy
+        }
+        upload(.usual(said: true, about: about, reason: question.reason.rawValue, activityType: about == .time ? nil : question.activityType,
+                      weekday: Self.memoryWeekday(question.from, calendar), hour: calendar.component(.hour, from: question.from),
+                      at: Date(), calendar: calendar))
+        await refreshLearned()
+        return true
     }
 
     /// Asks the memory which planned workouts its answers change, and brings
@@ -206,16 +215,31 @@ extension AppModel {
     // MARK: Parts
 
     private func forgetUsual(weekday: Int, hour: Int) async -> Bool {
+        let usual = usualTimes.first { $0.weekday == weekday && $0.hour == hour }
         guard let memory, await memory.forgetUsual(personaKey: persona.key.rawValue, weekday: weekday, hour: hour)
         else { return false }
+        if let usual {
+            upload(.usual(said: false, about: .time, reason: usual.reason, activityType: nil, weekday: weekday, hour: hour,
+                          at: Date(), calendar: calendar))
+        }
         await refreshLearned()
         return true
     }
 
     private func forgetAnswer(_ kind: MemoryEngine.Answer.Kind, weekday: Int, activityType: String) async -> Bool {
+        let held = learnedAnswers.first { $0.kind == kind && $0.weekday == weekday && Activity.sameKind($0.activityType, activityType) }
         guard let memory, await memory.forgetAnswer(personaKey: persona.key.rawValue, kind: kind, weekday: weekday,
                                                     activityType: activityType)
         else { return false }
+        if let held {
+            let (about, reason): (UploadEvent.UsualAnswer, String) = switch kind {
+            case .length: (.length, "too_long")
+            case .easy: (.easy, "too_hard")
+            case .off: (.off, "not_today")
+            }
+            upload(.usual(said: false, about: about, reason: reason, activityType: held.activityType, weekday: weekday, hour: held.hour,
+                          at: Date(), calendar: calendar))
+        }
         await refreshLearned()
         return true
     }

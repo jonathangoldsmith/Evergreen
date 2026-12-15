@@ -24,8 +24,8 @@ struct ConsentStep: View {
                     list("Sent", symbol: "arrow.up.circle", items: [
                         "Your workouts, sleep and heart rate, to plan your week",
                         "When you're busy, not what the events are",
-                        "Each suggestion, what you chose, missed workouts and your week's counts",
-                        "How you feel before a run, and your weekly pain answers",
+                        "Each planned workout and suggestion, what you changed and did, and weekly counts",
+                        "How you feel before a run, how hard workouts felt, and your weekly pain answers",
                         "Any recent injury, how many months ago, and your answers about last year's runs",
                         "To Amplitude, for analytics: how you use the app, each workout's type and length, your device and rough location",
                     ])

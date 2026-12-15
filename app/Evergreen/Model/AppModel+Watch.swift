@@ -76,6 +76,10 @@ extension AppModel {
     func handleWatchAnswer(_ answer: WatchAnswer, from source: AnswerSource = .watch) -> Bool {
         func event(_ kind: String) -> AnalyticsEvent { source == .watch ? .watchAction(kind) : .widgetAction(kind) }
         if answer.kind == .skip {
+            if waitsForHealth {
+                rememberSkip(answer.runKey)
+                return true
+            }
             // "Not today" for an Evergreen workout: the sheet's skip; a stale one does nothing (D55).
             guard let item = plan.first(where: { $0.id == answer.runKey }), skip(item) else {
                 pushWatchState()
@@ -111,6 +115,7 @@ extension AppModel {
 
     /// The watch and the phone widget get the same state.
     func pushWatchState() {
+        guard !waitsForHealth else { return }
         let state = watchState
         watchLink.send(state)
         pushWidgetState(state)

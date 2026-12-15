@@ -61,6 +61,7 @@ extension AppModel {
         case .skipWorkout:
             // Only a workout still ahead today: a reminder left on screen for one moved since
             // is matched by its id, and an old one does nothing (learning loop D53).
+            if waitsForHealth, let id = payload?.planItemId { return rememberSkip(id) }
             guard let id = payload?.planItemId,
                   let item = plan.first(where: { $0.id == id && calendar.isDate($0.slot.start, inSameDayAs: now) })
             else {

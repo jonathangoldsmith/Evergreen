@@ -25,6 +25,8 @@ extension AppModel {
             now: Date(), sending: sendsMemoryEvents
         )
         guard stored else { return false }
+        upload(.usual(said: true, about: offer.kind == .keepEasy ? .easy : .off, reason: offer.kind == .keepEasy ? "too_hard" : "not_today",
+                      activityType: offer.activityType, weekday: offer.weekday, hour: offer.hour, at: Date(), calendar: calendar))
         mark(offer)
         await refreshLearned()
         return true

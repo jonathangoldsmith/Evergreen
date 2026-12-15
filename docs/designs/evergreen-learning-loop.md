@@ -325,7 +325,7 @@ Taps and preferences stay in the phone's memory folder. With uploads allowed, th
 
 ## NOT in scope
 
-- An outcomes report over `guardrail_events` (step 2).
+- An outcomes report over `guardrail_events` (step 2). What it needs recorded first: `evergreen-outcomes-recording.md`.
 - Prompt versions and an eval set for model-written reasons (step 3).
 - Tuning thresholds or the intensity rule from outcomes (step 4).
 - Recording "accepted" when a planned workout is completed: it feeds the outcomes report, not this loop.
