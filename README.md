@@ -76,6 +76,7 @@ The phone keeps the memory and does every write (calendar, notifications, the pr
 | [`memory-agent/`](memory-agent/) | The memory layer: facts from health snapshots and feedback, Amplitude events. Runs in iOS JavaScriptCore; Node for tests. [README](memory-agent/README.md) |
 | [`MockData/`](MockData/) | Synthetic Apple Health exports for three personas: Sam (inactive), Alex (moderate), Jordan (half-marathon training). The app demos Jordan. |
 | [`docs/designs/`](docs/designs/) | Design docs: the [main plan](docs/designs/evergreen-hackathon.md), the [shopping beat](docs/designs/evergreen-shopping-beat.md), the [recommendation harness](docs/designs/evergreen-recommendation-harness.md). |
+| [`docs/testflight.md`](docs/testflight.md) | Putting a build on TestFlight, and what testers are told. |
 | [`docs/figures/`](docs/figures/) | The system figure above. |
 | [`demo-video/`](demo-video/) | Screen recordings of each demo beat. |
 | [`DESIGN.md`](DESIGN.md) | The design system: colors, type, spacing, components. |

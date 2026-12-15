@@ -7,7 +7,8 @@ extension AppModel {
     /// The plan's own focus for a workout: the real person's week or the demo's pinned plan.
     func focus(for item: PlanItem) -> PinnedPlan.Focus? {
         if persona.key.isReal {
-            guard let entry = HistoryPlan.entry(for: item, workouts: health.workouts, storyDay: storyDay, calendar: .current),
+            guard let entry = HistoryPlan.entry(for: item, workouts: health.workouts, storyDay: storyDay, calendar: .current,
+                                                starterFrom: starterFrom),
                   entry.usual
             else { return nil }
             return entry.focus

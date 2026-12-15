@@ -42,6 +42,7 @@ struct RootView: View {
         .onOpenURL { model.handleWidgetURL($0) }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
+            model.leaveDemoIfOff()
             model.startNewDayIfNeeded()
             model.noteAppOpened()
             model.todayIsLoaded = false
